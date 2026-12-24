@@ -208,6 +208,7 @@ API не требует ключа для личного некоммерчес�
 - `.\\.venv\\Scripts\\python.exe main.py proposals` — список подготовленных черновиков отклика и предварительной экономики
 - `.\\.venv\\Scripts\\python.exe main.py portfolio` — список демонстрационных образцов портфолио
 - `.\\.venv\\Scripts\\python.exe main.py workbench` — приоритетный список заказов, готовность и оставшиеся ручные действия
+- `.\\.venv\\Scripts\\python.exe main.py remote-jobs` — свежие удалённые freelance/contract-вакансии FreeHire, отдельно от заказов покупателей
 - `.\\.venv\\Scripts\\python.exe main.py experiment add "гипотеза" --plan "план проверки" --opportunity ID` — привязать тест к направлению из рейтинга.
 - `.\\.venv\\Scripts\\python.exe main.py experiment list`
 - `.\\.venv\\Scripts\\python.exe main.py experiment update ID --status running --result "результат" --lesson "вывод"`
