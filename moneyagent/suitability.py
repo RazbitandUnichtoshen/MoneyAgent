@@ -77,7 +77,6 @@ def score_candidate(candidate: dict, profile: dict) -> dict:
                lambda actual, required: bool(set(map(str.lower, actual)) & set(map(str.lower, required)))),
     ]
     known = [(score, explanation) for score, explanation in checks if score is not None]
-    possible = sum(weight for _, _, weight, _, _ in [])  # scoring weights are fixed below
     weights = sum((20, 10, 10, 10, 20, 15, 10, 5)[i] for i, (score, _) in enumerate(checks) if score is not None)
     fit = round(sum(score for score, _ in known) / weights * 100) if weights else None
     coverage = round(weights / 100 * 100)
