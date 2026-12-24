@@ -380,5 +380,51 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(self.agent.llm.calls, 0)
 
 
+    def test_run_builds_portfolio_sample_linked_to_saved_signal_and_proposal(self):
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return []
+
+        signal_url = "https://example.com/jobs/portfolio-demo"
+        self.store.save_buyer_signal({
+            "source_url": signal_url, "title": "Product page audit request",
+            "platform": "Example jobs", "buyer_need": "A buyer needs a clear product page audit.",
+            "signal_type": "job_post", "budget": "Unknown", "deadline": "Unknown",
+            "posted_date": "2026-12-24", "status": "open", "buyer_intent_score": 5,
+            "fit_score": 5, "confidence": 2, "rationale": "Specific deliverable requested.",
+            "next_step": "Review the public brief.",
+        })
+        self.store.save_proposal({
+            "signal_url": signal_url, "title": "Product page audit proposal",
+            "scope": "Review one product page.", "deliverables": ["Audit report"],
+            "hours_min": 2, "hours_max": 3, "exclusions": "No implementation.",
+        })
+        sample = {
+            "signal_url": signal_url,
+            "title": "Fictional product page audit",
+            "summary": "A fictional audit demonstrates a structured review of a sample product page.",
+            "files": [{
+                "name": "audit.md",
+                "content": "# Demonstration audit\\n\\nThis fictional audit checks clarity, product details, mobile usability and calls to action using synthetic observations only.\\n",
+            }],
+        }
+        self.agent.llm = FakeLLM(json.dumps({
+            "report": "Подготовлен демонстрационный образец.",
+            "opportunity": None, "action_package": None,
+            "portfolio_samples": [sample],
+        }, ensure_ascii=False))
+        self.agent.researcher = FakeResearch()
+        self.store.add_task("Подготовить демонстрационный образец для сохранённого заказа")
+        self.agent.run_once()
+
+        rows = self.store.portfolio_samples()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["signal_url"], signal_url)
+        self.assertEqual(rows[0]["proposal_title"], "Product page audit proposal")
+        artifact = self.root / rows[0]["artifact_path"]
+        self.assertTrue((artifact / "audit.md").exists())
+        self.assertIn("ДЕМОНСТРАЦИОННЫЙ ОБРАЗЕЦ",
+                      (artifact / "PORTFOLIO_INFO.md").read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()
