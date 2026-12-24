@@ -270,6 +270,9 @@ class MoneyAgent:
                             for raw_platform in raw_platforms[:8]:
                                 try:
                                     platform = validate_platform(raw_platform)
+                                    available_sources = {source["url"] for source in sources}
+                                    if not set(platform["source_urls"]).issubset(available_sources):
+                                        raise ValueError("Источник площадки не входит в реально загруженные страницы.")
                                     self.store.save_platform(platform)
                                     saved_platforms.append(platform)
                                 except (ValueError, TypeError) as platform_error:
