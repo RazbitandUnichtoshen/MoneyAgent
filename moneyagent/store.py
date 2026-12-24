@@ -65,7 +65,10 @@ class Store:
                     buyer_intent_score INTEGER NOT NULL, fit_score INTEGER NOT NULL,
                     confidence INTEGER NOT NULL, rationale TEXT NOT NULL,
                     next_step TEXT NOT NULL, source_task_id INTEGER,
-                    checked_date TEXT NOT NULL, updated_at TEXT NOT NULL
+                    checked_date TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    verification_status TEXT NOT NULL DEFAULT 'unverified',
+                    verification_note TEXT NOT NULL DEFAULT '',
+                    last_verified_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS proposals (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -117,6 +120,13 @@ class Store:
                 db.execute("ALTER TABLE tasks ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
             if "source_item_url" not in columns:
                 db.execute("ALTER TABLE tasks ADD COLUMN source_item_url TEXT")
+            signal_columns = {row["name"] for row in db.execute("PRAGMA table_info(buyer_signals)")}
+            if "verification_status" not in signal_columns:
+                db.execute("ALTER TABLE buyer_signals ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'unverified'")
+            if "verification_note" not in signal_columns:
+                db.execute("ALTER TABLE buyer_signals ADD COLUMN verification_note TEXT NOT NULL DEFAULT ''")
+            if "last_verified_at" not in signal_columns:
+                db.execute("ALTER TABLE buyer_signals ADD COLUMN last_verified_at TEXT")
 
     def register_source(self, name: str, kind: str, min_interval_seconds: int, enabled: bool = True):
         now = self.now()
@@ -467,7 +477,9 @@ class Store:
                     title=excluded.title, platform=excluded.platform,
                     buyer_need=excluded.buyer_need, signal_type=excluded.signal_type,
                     budget=excluded.budget, deadline=excluded.deadline,
-                    posted_date=excluded.posted_date, status=excluded.status,
+                    posted_date=excluded.posted_date,
+                    status=CASE WHEN buyer_signals.verification_status='closed'
+                                AND excluded.status='open' THEN 'closed' ELSE excluded.status END,
                     buyer_intent_score=excluded.buyer_intent_score,
                     fit_score=excluded.fit_score, confidence=excluded.confidence,
                     rationale=excluded.rationale, next_step=excluded.next_step,
@@ -480,6 +492,26 @@ class Store:
                 item["confidence"], item["rationale"], item["next_step"],
                 source_task_id, checked_date, now,
             ))
+
+    def update_buyer_signal_verification(self, source_url: str, status: str, note: str = ""):
+        allowed = {"active", "closed", "ineligible", "not_found", "unknown",
+                   "error", "changed_url", "unavailable"}
+        if status not in allowed:
+            raise ValueError("Недопустимый статус проверки заказа.")
+        now = self.now()
+        safe_note = str(note or "")[:500]
+        with self.connect() as db:
+            db.execute("""
+                UPDATE buyer_signals
+                SET verification_status=?, verification_note=?, last_verified_at=?,
+                    status=CASE
+                        WHEN ?='closed' THEN 'closed'
+                        WHEN ?='active' THEN 'open'
+                        ELSE status
+                    END,
+                    updated_at=?
+                WHERE source_url=?
+            """, (status, safe_note, now, status, status, now, source_url))
 
     def buyer_signals(self, limit: int = 50):
         with self.connect() as db:
