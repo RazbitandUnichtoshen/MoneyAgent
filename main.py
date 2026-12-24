@@ -10,6 +10,8 @@ from moneyagent.freehire import FreeHireClient, render_report as render_freehire
 from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
 from moneyagent.payout_analytics import calculate_payout, record_payment, payment_rows, payment_summary
 from moneyagent.quickwins import rank_routes, render_quickwins
+from moneyagent.task_hunt import discover_task_candidates, render_candidates
+from moneyagent.research import PublicResearch
 
 ROOT = Path(__file__).resolve().parent
 STATUSES = ("proposed", "approved", "running", "won", "lost", "abandoned")
@@ -30,6 +32,8 @@ def main() -> None:
     sub.add_parser("portfolio", help="show generated demonstration portfolio samples")
     sub.add_parser("workbench", help="show prioritized buyer leads and remaining manual steps")
     sub.add_parser("quickwins", help="rank evidence-backed routes to the first payment")
+    hunt = sub.add_parser("task-hunt", help="discover concrete public paid-task candidates")
+    hunt.add_argument("--limit", type=int, default=15, help="maximum number of candidates (1–30)")
     funnel_cmd = sub.add_parser("funnel", help="track progress from finding a buyer to payment; local-only history")
     funnel_sub = funnel_cmd.add_subparsers(dest="funnel_command", required=True)
     funnel_sub.add_parser("list", help="sync known leads and show the earning funnel")
@@ -168,6 +172,19 @@ def main() -> None:
             print(f"   Выплаты: {row['payout']}")
             print(f"   Проверить: {row['url']}")
         print(f"Полный отчёт: {report_path}")
+    elif args.command == "task-hunt":
+        rows = discover_task_candidates(PublicResearch(timeout=cfg.timeout), limit=args.limit)
+        store.save_task_candidates(rows)
+        report_dir = ROOT / "reports"
+        report_dir.mkdir(exist_ok=True)
+        report_path = report_dir / "TASK_CANDIDATES.md"
+        report_path.write_text(render_candidates(rows), encoding="utf-8")
+        print(f"Публичный поиск: найдено кандидатов {len(rows)}; сохранено в локальную SQLite.")
+        for row in rows:
+            print(f"- [{row['status']}] {row['platform']} | {row['title']}")
+            print(f"  Оплата: {row['pay']} | {row['url']}")
+        print(f"Отчёт: {report_path}")
+        print("Кандидаты не считаются подтверждёнными заданиями: проверь карточку и доступность в аккаунте.")
     elif args.command == "workbench":
         rows = build_workbench(
             store.buyer_signals(limit=500),
