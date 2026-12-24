@@ -12,6 +12,7 @@ from .product_review import validate_listing_draft
 from .buyer_signals import validate_buyer_signal
 from .proposals import validate_proposal, render_proposal
 from .portfolio_samples import validate_portfolio_sample, build_portfolio_sample
+from .freehire import FreeHireClient, render_report as render_freehire_report
 
 
 SYSTEM = """Ты — MoneyAgent. Твой характер: голодный до результата охотник за возможностями.
@@ -246,7 +247,22 @@ class MoneyAgent:
             print(f"Автопланирование не удалось: {type(exc).__name__}: {exc}")
             return 0
 
+    def refresh_freehire(self):
+        if not getattr(self.config, "freehire_auto_refresh", False):
+            return
+        try:
+            jobs = FreeHireClient(timeout=getattr(self.config, "timeout", 12)).search(limit=20)
+            report_dir = self.root / "reports"
+            report_dir.mkdir(exist_ok=True)
+            report_path = report_dir / "FREEHIRE_REMOTE_JOBS.md"
+            report_path.write_text(render_freehire_report(jobs), encoding="utf-8")
+            print(f"FreeHire: обновлена лента, вакансий/контрактов: {len(jobs)}")
+        except Exception as exc:
+            # A public feed outage must never block the local task queue.
+            print(f"FreeHire: обновление не удалось ({type(exc).__name__}); продолжаю работу.")
+
     def run_once(self):
+        self.refresh_freehire()
         recovered = self.store.recover_stale_tasks()
         if recovered:
             print(f"Возвращено в очередь после прерывания: {recovered}")
