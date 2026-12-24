@@ -32,8 +32,9 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
         sample = samples_by_url.get(url)
         platform = platforms_by_name.get(signal["platform"].strip().casefold())
         age = _age_days(signal.get("posted_date"), today)
-        is_openradar = "openradar" in str(signal.get("platform", "")).casefold()
         verification_status = signal.get("verification_status", "unverified")
+        is_openradar = ("openradar" in str(signal.get("platform", "")).casefold()
+                        or verification_status != "unverified")
         platform_verified = bool(
             platform
             and platform.get("source_urls")
