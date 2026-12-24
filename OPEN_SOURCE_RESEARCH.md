@@ -69,6 +69,8 @@ RSS-ссылки могут содержать персональный токе
 - Listing fields include id, type, title, canonicalUrl/url, text, budget, currency, publishedAt, isRemote/workplaceType, skills, score, verdict and sourceRef.
 - MoneyAgent implementation: moneyagent/openradar.py; report reports/OPENRADAR_GIGS.md. It accepts only gig records confirmed remote, filters low-quality flags and requires a public listing URL.
 - First successful snapshot is seeded as already seen; only later unseen listings create source tasks. No contact extraction or auto-application.
+- The public `GET /api/leads/{id}` detail endpoint is available without a key. Its `gates` array documents hard binary checks including `live`; a failed gate means `verdict=skip`. MoneyAgent re-reads each new gig before analysis and rechecks saved OpenRadar signals before proposal drafting. It requires an explicit passing `live` gate and no failed hard gate. A 404 is ambiguous (not found or not visible to guest tier), so it blocks a proposal without asserting the order is closed.
+- Freshness status, note and timestamp are stored in the local buyer_signals table. Closed leads are marked closed; unknown, unavailable and changed-link leads require manual review. No feedback/vote/write endpoint is used.
 - Data is kept local; attribution is included in reports. Do not republish or resell the feed.
 
 ### Himalayas Remote Jobs API — verified and integrated
