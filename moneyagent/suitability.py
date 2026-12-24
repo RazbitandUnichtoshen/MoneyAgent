@@ -91,9 +91,9 @@ def score_candidate(candidate: dict, profile: dict) -> dict:
     payout_clarity = 0
     pay_text = str(candidate.get("pay", "")).lower()
     if any(token in pay_text for token in ("pln", "usd", "eur", "$", "paid per")):
-        payout_clarity = 15
+        payout_clarity = 20
     elif "paid" in pay_text or "оплач" in pay_text:
-        payout_clarity = 8
+        payout_clarity = 10
     payout_speed = 0
     payout_text = str(candidate.get("payout_timing", "")).lower()
     if any(token in payout_text for token in ("3 working days", "3 рабочих дня", "within 3 days")):
@@ -105,12 +105,12 @@ def score_candidate(candidate: dict, profile: dict) -> dict:
     access = 20 if status == "possibly_open" else 10 if status in {"candidate", "applications_open_not_work_guaranteed", "application_listed"} else 0
     friction = 20
     if opportunity in {"talent_pool_application", "contract_role"}:
-        friction = 7
+        friction = 3
     elif opportunity in {"data_collection_project", "remote_evaluation_project", "project_invitation"}:
-        friction = 12
+        friction = 6
     elif opportunity == "microtask":
-        friction = 18
-    fit_component = round((fit or 0) * 0.4)
+        friction = 10
+    fit_component = round((fit or 0) * 0.3)
     first_payment = max(0, min(100, fit_component + payout_clarity + payout_speed + access + friction))
     reasons = [explanation for _, explanation in checks]
     if mismatch:
