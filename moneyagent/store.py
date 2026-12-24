@@ -1,0 +1,148 @@
+import sqlite3
+from pathlib import Path
+from datetime import datetime, timezone
+
+class Store:
+    def __init__(self, path: Path):
+        self.path = path
+
+    def connect(self):
+        db = sqlite3.connect(self.path)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def initialize(self):
+        with self.connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL, result TEXT
+                );
+                CREATE TABLE IF NOT EXISTS notes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL,
+                    content TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS experiments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, hypothesis TEXT NOT NULL,
+                    plan TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'proposed',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    result TEXT NOT NULL DEFAULT '', lesson TEXT NOT NULL DEFAULT ''
+                );
+                CREATE TABLE IF NOT EXISTS agent_state (
+                    key TEXT PRIMARY KEY, value TEXT NOT NULL
+                );
+            """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}
+            if "origin" not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'")
+            if "attempts" not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
+
+    @staticmethod
+    def now():
+        return datetime.now(timezone.utc).isoformat()
+
+    def add_task(self, title: str, origin: str = "manual") -> int:
+        now = self.now()
+        with self.connect() as db:
+            cur = db.execute("INSERT INTO tasks(title,created_at,updated_at,origin) VALUES(?,?,?,?)",
+                             (title.strip(), now, now, origin))
+            return int(cur.lastrowid)
+
+    def pending(self, limit: int):
+        with self.connect() as db:
+            return db.execute("SELECT * FROM tasks WHERE status='pending' ORDER BY id LIMIT ?",
+                              (limit,)).fetchall()
+
+    def finish(self, task_id: int, result: str):
+        with self.connect() as db:
+            db.execute("UPDATE tasks SET status='done',result=?,updated_at=? WHERE id=?",
+                       (result, self.now(), task_id))
+
+    def fail(self, task_id: int, error: str):
+        with self.connect() as db:
+            db.execute("""UPDATE tasks
+                SET attempts=attempts+1,
+                    status=CASE WHEN attempts+1 < 3 THEN 'pending' ELSE 'error' END,
+                    result=?, updated_at=? WHERE id=?""",
+                (error[:2000], self.now(), task_id))
+
+    def counts(self):
+        with self.connect() as db:
+            row = db.execute("""SELECT
+                SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending,
+                SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) AS done FROM tasks""").fetchone()
+            return int(row["pending"] or 0), int(row["done"] or 0)
+
+    def recent(self, limit: int = 10):
+        with self.connect() as db:
+            return db.execute("SELECT id,title,status FROM tasks ORDER BY id DESC LIMIT ?",
+                              (limit,)).fetchall()
+
+
+    def recent_titles(self, limit: int = 100):
+        with self.connect() as db:
+            return [row["title"] for row in db.execute(
+                "SELECT title FROM tasks ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()]
+
+    def auto_tasks_today(self):
+        today = datetime.now(timezone.utc).date().isoformat()
+        with self.connect() as db:
+            return int(db.execute(
+                "SELECT COUNT(*) FROM tasks WHERE origin='auto' AND substr(created_at,1,10)=?",
+                (today,),
+            ).fetchone()[0])
+
+    def get_state(self, key: str):
+        with self.connect() as db:
+            row = db.execute("SELECT value FROM agent_state WHERE key=?", (key,)).fetchone()
+            return row["value"] if row else None
+
+    def set_state(self, key: str, value: str):
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO agent_state(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, value),
+            )
+
+    def add_experiment(self, hypothesis: str, plan: str = "") -> int:
+        now = self.now()
+        with self.connect() as db:
+            cur = db.execute("INSERT INTO experiments(hypothesis,plan,created_at,updated_at) VALUES(?,?,?,?)",
+                             (hypothesis.strip(), plan.strip(), now, now))
+            return int(cur.lastrowid)
+
+    def experiments(self, limit: int = 30):
+        with self.connect() as db:
+            return db.execute("SELECT * FROM experiments ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+    def update_experiment(self, experiment_id: int, status=None, result=None, lesson=None):
+        allowed = {"proposed", "approved", "running", "won", "lost", "abandoned"}
+        if status is not None and status not in allowed:
+            raise ValueError("Недопустимый статус: " + ", ".join(sorted(allowed)))
+        fields, values = [], []
+        for key, value in (("status", status), ("result", result), ("lesson", lesson)):
+            if value is not None:
+                fields.append(key + "=?")
+                values.append(value.strip())
+        if not fields:
+            raise ValueError("Укажи хотя бы одно поле для обновления.")
+        fields.append("updated_at=?")
+        values.extend([self.now(), experiment_id])
+        with self.connect() as db:
+            cur = db.execute("UPDATE experiments SET " + ", ".join(fields) + " WHERE id=?", values)
+            if cur.rowcount == 0:
+                raise ValueError(f"Эксперимент #{experiment_id} не найден.")
+
+    def remember(self, category: str, content: str):
+        with self.connect() as db:
+            db.execute("INSERT INTO notes(category,content,created_at) VALUES(?,?,?)",
+                       (category, content, self.now()))
+
+    def notes(self, limit: int = 12):
+        with self.connect() as db:
+            return db.execute("SELECT category,content FROM notes ORDER BY id DESC LIMIT ?",
+                              (limit,)).fetchall()
