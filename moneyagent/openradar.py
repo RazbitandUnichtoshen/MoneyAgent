@@ -37,6 +37,8 @@ def normalize_gig(item: dict) -> dict:
     skills = item.get("skills") if isinstance(item.get("skills"), list) else []
     score = item.get("score")
     score = score if isinstance(score, int) and not isinstance(score, bool) else None
+    if score is not None and score < 45:
+        raise ValueError("Оценка заказа ниже минимального порога.")
     budget = item.get("budget")
     if isinstance(budget, bool) or not isinstance(budget, (int, float)):
         budget = None
