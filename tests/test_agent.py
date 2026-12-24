@@ -73,6 +73,41 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(self.agent.plan_tasks(), 0)
         self.assertEqual(self.agent.llm.calls, 0)
 
+    def test_run_saves_structured_opportunity_and_report(self):
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return [{
+                    "title": "Проверка спроса",
+                    "url": "https://example.com/public",
+                    "snippet": "Открытые сведения о спросе",
+                    "text": "Описание услуги и потенциальной аудитории",
+                }]
+
+        opportunity = {
+            "name": "Монтаж коротких видео",
+            "summary": "Монтаж роликов для небольших авторов",
+            "demand": 4, "competition": 3, "time_to_revenue": 4,
+            "cost": 5, "risk": 4, "confidence": 2,
+            "evidence_count": 1,
+            "next_test": "Сравнить публичные предложения и спрос",
+        }
+        answer = json.dumps({
+            "report": "Есть предварительный спрос, но выборка мала.",
+            "opportunity": opportunity,
+        }, ensure_ascii=False)
+        self.agent.llm = FakeLLM(answer)
+        self.agent.researcher = FakeResearch()
+        self.store.add_task("Исследовать монтаж коротких видео для авторов")
+        self.agent.run_once()
+
+        rows = self.store.opportunities()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["name"], opportunity["name"])
+        self.assertEqual(rows[0]["score"], 79)
+        reports = list((self.root / "reports").glob("*.md"))
+        self.assertEqual(len(reports), 1)
+        self.assertIn("79/100", reports[0].read_text(encoding="utf-8"))
+
     def test_daily_limit_is_respected(self):
         for index in range(4):
             self.store.add_task("Автоматическая задача номер " + str(index), origin="auto")
