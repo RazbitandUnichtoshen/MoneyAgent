@@ -1,0 +1,29 @@
+name: MoneyAgent Windows scheduler
+
+on:
+  push:
+    paths:
+      - "scripts/**"
+      - "tests/test_scheduler.ps1"
+      - ".github/workflows/money-agent-windows.yml"
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "tests/test_scheduler.ps1"
+      - ".github/workflows/money-agent-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  runner-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm hosted runner allocation
+        run: echo "GitHub-hosted runner allocated successfully"
+
+  scheduler-test:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test Windows Task Scheduler integration (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./tests/test_scheduler.ps1
