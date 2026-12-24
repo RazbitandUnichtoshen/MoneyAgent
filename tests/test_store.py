@@ -64,6 +64,19 @@ class ExperimentJournalTests(unittest.TestCase):
         self.assertEqual(second, [])
         self.assertEqual(self.store.status_counts()["processing"], 1)
 
+    def test_parallel_claims_reserve_each_task_only_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        for index in range(8):
+            self.store.add_task("Параллельная задача " + str(index))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(self.store.claim_pending, 4)
+            second = pool.submit(self.store.claim_pending, 4)
+            claimed = first.result() + second.result()
+        ids = [row["id"] for row in claimed]
+        self.assertEqual(len(ids), 8)
+        self.assertEqual(len(set(ids)), 8)
+
     def test_stale_claim_is_recovered_and_attempt_is_counted(self):
         task_id = self.store.add_task("Задача с аварийным завершением")
         self.store.claim_pending(1)
