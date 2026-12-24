@@ -82,7 +82,9 @@ RSS-ссылки могут содержать персональный токе
 - MoneyAgent uses country=PL, employment_type=Contractor,Temporary, sort=recent, max 20. Search is cached for about an hour or more; source interval is two hours.
 - Implementation: moneyagent/himalayas.py; report reports/HIMALAYAS_CONTRACTS.md.
 - These are contract/temporary vacancies, not buyer-initiated one-off gigs. They remain separate from buyer_signals and workbench.
-- The API includes locationRestrictions, timezoneRestrictions, salary fields, expiryDate and applicationLink. Availability and current status still need manual verification before applying.
+- Each search result is rechecked through the documented `GET /jobs/api/companies/{company}/{jobs}/{slug}` single-job endpoint (actual route: `/jobs/api/companies/{company}/jobs/{slug}`) before inclusion in the local report. HTTP 200 means open, 410 means closed, and 404 means not found. On API/network errors, the candidate is excluded for that run without being mislabeled as closed.
+- MoneyAgent checks Poland's standard UTC+1 offset against `timezoneRestrictions`; empty timezone restrictions mean no timezone requirement. `expiryDate` is normalized to UTC and shown in the report, but the live endpoint is authoritative because a job can close earlier.
+- The API includes locationRestrictions, timezoneRestrictions, salary fields, expiryDate and applicationLink. The final skills, work schedule, payment and actual eligibility still require owner review before applying.
 
 ### Remotive — deliberately not integrated
 
