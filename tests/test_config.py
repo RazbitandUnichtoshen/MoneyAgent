@@ -15,6 +15,19 @@ class ConfigFeedTests(unittest.TestCase):
             self.assertEqual(config.buyer_rss_feeds,
                              ("https://example.com/a", "https://example.com/b"))
 
+    def test_freehire_refresh_defaults_to_enabled(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("FREEHIRE_AUTO_REFRESH", None)
+                config = load_config(Path(temp))
+            self.assertTrue(config.freehire_auto_refresh)
+
+    def test_freehire_refresh_can_be_disabled(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {"FREEHIRE_AUTO_REFRESH": "false"}, clear=False):
+                config = load_config(Path(temp))
+            self.assertFalse(config.freehire_auto_refresh)
+
     def test_missing_rss_feed_setting_defaults_to_empty(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(os.environ, {}, clear=False):
