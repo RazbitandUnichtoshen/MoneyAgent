@@ -8,3 +8,4 @@ venv/
 *.sqlite3
 *.db
 logs/
+\n# PyInstaller build output\nbuild/\ndist/\n*.spec\n
