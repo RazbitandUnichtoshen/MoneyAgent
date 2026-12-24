@@ -300,7 +300,7 @@ class MoneyAgent:
                         # Feed URLs may contain private tokens: never include them in logs or reports.
                         research_status += f"; RSS/Atom: ошибка {type(feed_error).__name__}"
 
-                if task.get("origin") == "source" and task.get("source_item_url"):
+                if task["origin"] == "source" and task["source_item_url"]:
                     source_item = self.store.source_item("openradar", task["source_item_url"])
                     if source_item:
                         if source_item["url"] not in {source.get("url") for source in sources}:
