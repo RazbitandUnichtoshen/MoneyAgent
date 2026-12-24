@@ -182,6 +182,26 @@ class ExperimentJournalTests(unittest.TestCase):
             self.assertEqual(row["status"], "error" if expected == 3 else "pending")
 
 
+
+    def test_buyer_signals_are_ranked_by_freshness_and_priority(self):
+        today = datetime.now(timezone.utc).date()
+        common = {
+            "platform": "Example", "buyer_need": "Нужна услуга", "signal_type": "job_post",
+            "budget": "Неизвестно", "deadline": "Неизвестно", "status": "open",
+            "buyer_intent_score": 5, "fit_score": 5, "confidence": 3,
+            "rationale": "Конкретный запрос", "next_step": "Проверить условия",
+        }
+        fresh = dict(common, title="Свежий заказ", posted_date=today.isoformat(),
+                     source_url="https://example.com/fresh")
+        stale = dict(common, title="Старый заказ",
+                     posted_date=(today - timedelta(days=150)).isoformat(),
+                     source_url="https://example.com/stale")
+        self.store.save_buyer_signal(stale)
+        self.store.save_buyer_signal(fresh)
+        rows = self.store.buyer_signals()
+        self.assertEqual(rows[0]["title"], "Свежий заказ")
+        self.assertGreater(rows[0]["priority_score"], rows[1]["priority_score"])
+
     def test_platforms_are_saved_and_updated(self):
         item = {
             "name": "Example Platform", "url": "https://example.com",
@@ -277,25 +297,6 @@ class StoreMigrationTests(unittest.TestCase):
         self.assertEqual(columns.count("attempts"), 1)
 
 
-
-    def test_buyer_signals_are_ranked_by_freshness_and_priority(self):
-        today = datetime.now(timezone.utc).date()
-        common = {
-            "platform": "Example", "buyer_need": "Нужна услуга", "signal_type": "job_post",
-            "budget": "Неизвестно", "deadline": "Неизвестно", "status": "open",
-            "buyer_intent_score": 5, "fit_score": 5, "confidence": 3,
-            "rationale": "Конкретный запрос", "next_step": "Проверить условия",
-        }
-        fresh = dict(common, title="Свежий заказ", posted_date=today.isoformat(),
-                     source_url="https://example.com/fresh")
-        stale = dict(common, title="Старый заказ",
-                     posted_date=(today - timedelta(days=150)).isoformat(),
-                     source_url="https://example.com/stale")
-        self.store.save_buyer_signal(stale)
-        self.store.save_buyer_signal(fresh)
-        rows = self.store.buyer_signals()
-        self.assertEqual(rows[0]["title"], "Свежий заказ")
-        self.assertGreater(rows[0]["priority_score"], rows[1]["priority_score"])
 
 
 if __name__ == "__main__":
