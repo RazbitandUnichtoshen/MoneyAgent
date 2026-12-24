@@ -52,22 +52,7 @@ jobs:
           Copy-Item "scripts/run_moneyagent.ps1" "package/MoneyAgent/scripts/"
           Copy-Item "scripts/scheduler_helpers.ps1" "package/MoneyAgent/scripts/"
           Copy-Item "scripts/install_ollama_and_model.ps1" "package/MoneyAgent/scripts/"
-          @'
-          MONEYAGENT — ПЕРВЫЙ ЗАПУСК
-          
-          1. Распакуй папку целиком, например в C:\MoneyAgent.
-          2. Запусти MoneyAgent.exe.
-          3. В приложении нажми «Установить Ollama + модель». Приложение скачает официальный установщик и модель qwen2.5:7b.
-          4. Открой «Профиль» и укажи свою страну, английский, доступные устройства, время и способы выплат.
-          5. Нажми «Проверить систему», затем «Запустить сейчас».
-          
-          Для почасового запуска нажми соответствующую кнопку в приложении.
-          Удалить задачу: Unregister-ScheduledTask -TaskName 'MoneyAgent Hourly' -Confirm:$false
-          
-          База, .env, отчёты и журналы создаются рядом с EXE.
-          Не запускай приложение прямо из ZIP или папки без прав записи.
-          Не публикуй .env: в нём могут находиться приватные URL RSS-лент.
-          '@ | Set-Content "package/MoneyAgent/FIRST_START.txt" -Encoding UTF8
+          Copy-Item "FIRST_START.txt" "package/MoneyAgent/FIRST_START.txt"
           Compress-Archive -Path "package/MoneyAgent" -DestinationPath "MoneyAgent-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
