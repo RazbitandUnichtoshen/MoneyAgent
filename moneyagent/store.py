@@ -52,6 +52,18 @@ class Store:
                     restrictions TEXT NOT NULL, source_urls TEXT NOT NULL,
                     checked_date TEXT NOT NULL, updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS buyer_signals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source_url TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL, platform TEXT NOT NULL,
+                    buyer_need TEXT NOT NULL, signal_type TEXT NOT NULL,
+                    budget TEXT NOT NULL, deadline TEXT NOT NULL,
+                    posted_date TEXT NOT NULL, status TEXT NOT NULL,
+                    buyer_intent_score INTEGER NOT NULL, fit_score INTEGER NOT NULL,
+                    confidence INTEGER NOT NULL, rationale TEXT NOT NULL,
+                    next_step TEXT NOT NULL, source_task_id INTEGER,
+                    checked_date TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS agent_state (
                     key TEXT PRIMARY KEY, value TEXT NOT NULL
                 );
@@ -295,6 +307,44 @@ class Store:
                 "SELECT * FROM earning_platforms ORDER BY checked_date DESC, name LIMIT ?",
                 (limit,),
             ).fetchall()
+
+
+    def save_buyer_signal(self, item: dict, source_task_id=None):
+        now = self.now()
+        checked_date = datetime.now(timezone.utc).date().isoformat()
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO buyer_signals(
+                    source_url,title,platform,buyer_need,signal_type,budget,deadline,
+                    posted_date,status,buyer_intent_score,fit_score,confidence,
+                    rationale,next_step,source_task_id,checked_date,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(source_url) DO UPDATE SET
+                    title=excluded.title, platform=excluded.platform,
+                    buyer_need=excluded.buyer_need, signal_type=excluded.signal_type,
+                    budget=excluded.budget, deadline=excluded.deadline,
+                    posted_date=excluded.posted_date, status=excluded.status,
+                    buyer_intent_score=excluded.buyer_intent_score,
+                    fit_score=excluded.fit_score, confidence=excluded.confidence,
+                    rationale=excluded.rationale, next_step=excluded.next_step,
+                    source_task_id=excluded.source_task_id,
+                    checked_date=excluded.checked_date, updated_at=excluded.updated_at
+            """, (
+                item["source_url"], item["title"], item["platform"], item["buyer_need"],
+                item["signal_type"], item["budget"], item["deadline"], item["posted_date"],
+                item["status"], item["buyer_intent_score"], item["fit_score"],
+                item["confidence"], item["rationale"], item["next_step"],
+                source_task_id, checked_date, now,
+            ))
+
+    def buyer_signals(self, limit: int = 50):
+        with self.connect() as db:
+            return db.execute("""
+                SELECT * FROM buyer_signals
+                ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'unknown' THEN 1 ELSE 2 END,
+                         buyer_intent_score DESC, fit_score DESC, checked_date DESC
+                LIMIT ?
+            """, (limit,)).fetchall()
 
     def remember(self, category: str, content: str):
         with self.connect() as db:
