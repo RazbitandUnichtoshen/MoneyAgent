@@ -35,7 +35,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path "package/MoneyAgent/scripts" | Out-Null
           Copy-Item "dist/MoneyAgent.exe" "package/MoneyAgent/MoneyAgent.exe"
-          Copy-Item ".env.example" "package/MoneyAgent/.env.example"
+          Copy-Item ".env.example" "package/MoneyAgent/.env.example"\n          Copy-Item ".env.example" "package/MoneyAgent/.env"
           Copy-Item "scripts/install_hourly_task.ps1" "package/MoneyAgent/scripts/"
           Copy-Item "scripts/run_moneyagent.ps1" "package/MoneyAgent/scripts/"
           Copy-Item "scripts/scheduler_helpers.ps1" "package/MoneyAgent/scripts/"
@@ -54,7 +54,7 @@ jobs:
           База, .env, отчёты и журналы создаются рядом с EXE.
           Не запускай приложение прямо из ZIP или папки без прав записи.
           Не публикуй .env: в нём могут находиться приватные URL RSS-лент.
-          '@ | Set-Content "package/MoneyAgent/ПЕРВЫЙ_ЗАПУСК.txt" -Encoding UTF8
+          '@ | Set-Content "package/MoneyAgent/FIRST_START.txt" -Encoding UTF8
           Compress-Archive -Path "package/MoneyAgent" -DestinationPath "MoneyAgent-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
