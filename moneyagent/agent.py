@@ -187,7 +187,11 @@ class MoneyAgent:
             f" | вывод: {row['lesson'] or 'не указан'}"
             for row in experiments
         )
-        allocation = build_platform_allocation(self.store.path)
+        known_platforms = [
+            item.get("platform", "") for item in self.store.task_candidates(limit=200)
+            if isinstance(item, dict)
+        ]
+        allocation = build_platform_allocation(self.store.path, known_platforms)
         allocation_text = "\n".join(
             f"- {row['platform']}: рекомендовано {row['recommended_share']}% усилий; "
             f"приоритет {row['priority_score']}/100; отклики {row['sent']}, ответы {row['replied']}, "
