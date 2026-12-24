@@ -40,6 +40,7 @@ SYSTEM = """Ты — MoneyAgent. Твой характер: голодный д�
     "audience": "Для кого предназначено",
     "draft": "Краткое описание или основной текст материала",
     "files": [{"name": "guide.md", "content": "Полное содержимое файла"}],
+    "listing": {"title": "Название", "short_description": "Краткое описание", "description": "Полное описание", "category": "Категория", "tags": ["тег"], "price_guidance": "Обоснованный ориентир или Неизвестно", "platform": "Площадка или Не выбрана", "requirements_checklist": ["Проверить правила"], "source_urls": []},
     "owner_steps": "Что владельцу останется сделать вручную",
     "risks": "Ограничения и что нужно проверить"
   },
@@ -250,7 +251,12 @@ class MoneyAgent:
                     "и массив files из 1–12 полностью заполненных текстовых файлов. Каждый объект files содержит "
                     "только name и content; используй .md, .txt, .csv, .tsv, .html или .json. "
                     "Создай законченный полезный продукт, а не заглушки; не используй чужой защищённый контент. "
-                    "Файлы будут сохранены локально и не будут запускаться или публиковаться."
+                    "Файлы будут сохранены локально и не будут запускаться или публиковаться. "
+                    "Также подготовь listing: готовый черновик карточки товара с названием, кратким и полным описанием, "
+                    "категорией, 1–12 тегами, площадкой, ценовым ориентиром и чек-листом размещения. "
+                    "Цену не выдумывай: укажи Неизвестно, если нет проверенных сопоставимых цен. "
+                    "В listing.source_urls укажи только URL из реально загруженных источников; не придумывай ссылки. "
+                    "Проверяй требования площадки и региональную доступность, но помни: карточка не публикуется."
                 )
                 raw_result = self.llm.ask(SYSTEM, prompt)
                 if not raw_result:
@@ -272,8 +278,11 @@ class MoneyAgent:
                                 if (package["type"] in allowed_types and 3 <= len(package["title"]) <= 140
                                         and 30 <= len(package["draft"]) <= 24000):
                                     action_package = {key: package[key].strip() for key in required}
-                                    if package["type"] == "product_outline" and isinstance(package.get("files"), list):
+                                    if package["type"] == "product_outline":
+                                        if not isinstance(package.get("files"), list) or not isinstance(package.get("listing"), dict):
+                                            raise ValueError("Для цифрового продукта нужны files и listing.")
                                         action_package["files"] = validate_product_files(package["files"])
+                                        action_package["listing"] = package["listing"]
                         raw_platforms = parsed.get("platforms", [])
                         if isinstance(raw_platforms, list):
                             for raw_platform in raw_platforms[:8]:
@@ -335,12 +344,18 @@ class MoneyAgent:
                         report.write(f"\n\n## Подготовленный материал\n\nЧерновик: {draft_path.relative_to(self.root)}\n")
                     if action_package["type"] == "product_outline" and action_package.get("files"):
                         product = build_product(
-                            self.root, task["id"], stamp, action_package["title"], action_package["files"]
+                            self.root, task["id"], stamp, action_package["title"], action_package["files"],
+                            listing=action_package.get("listing"),
+                            allowed_source_urls={source["url"] for source in sources},
                         )
                         with report_path.open("a", encoding="utf-8") as report:
                             report.write(
                                 f"\nПолный комплект цифрового продукта: {product['path']} "
-                                f"({product['file_count']} файлов, {product['bytes']} байт).\n"
+                                f"({product['file_count']} файлов, {product['bytes']} байт; "
+                                f"блокирующих замечаний: {product['blockers']}; "
+                                f"предупреждений: {product['warnings']}).\n"
+                                f"Карточка товара: {product['path']}/LISTING_DRAFT.md\n"
+                                f"Проверка качества: {product['path']}/QUALITY_REPORT.md\n"
                             )
                 self.store.finish(task["id"], str(report_path.relative_to(self.root)))
                 print(f"Готово: {report_path}")
