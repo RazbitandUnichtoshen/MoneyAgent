@@ -21,6 +21,7 @@ def main() -> None:
     sub.add_parser("opportunities", help="show ranked earning opportunities")
     sub.add_parser("platforms", help="show researched earning platforms and payout conditions")
     sub.add_parser("signals", help="show public buyer requests and paid project leads")
+    sub.add_parser("proposals", help="show prepared local proposal drafts and economics")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -79,6 +80,21 @@ def main() -> None:
             print(f"  Почему подходит: {row['rationale']}")
             print(f"  Следующий шаг: {row['next_step']}")
             print(f"  Проверено: {row['checked_date']} | источник: {row['source_url']}")
+    elif args.command == "proposals":
+        rows = store.proposals()
+        if not rows:
+            print("Черновиков предложений пока нет. Найди заказы командой run.")
+        for row in rows:
+            price = f"{row['price_amount']} {row['currency']}" if row["price_amount"] is not None else "не оценена"
+            net = f"{row['estimated_net']} {row['currency']}" if row["estimated_net"] is not None else "не рассчитан"
+            fee = f"{row['platform_fee_percent']}%" if row["platform_fee_percent"] is not None else "неизвестна"
+            print(f"#{row['id']} | {row['title']}")
+            print(f"  Часы: {row['hours_min']:g}–{row['hours_max']:g} | цена: {price}")
+            print(f"  Комиссия: {fee} | после комиссии: {net} | уверенность: {row['confidence']}/3")
+            print(f"  Заказ: {row['signal_url']}")
+            print(f"  Результаты: {', '.join(row['deliverables'])}")
+            print(f"  Вопросы: {len(row['client_questions'])}; исключения: {row['exclusions']}")
+            print("  Это локальный черновик. Отправка не выполнялась.")
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
