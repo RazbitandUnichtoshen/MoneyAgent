@@ -18,6 +18,7 @@ def main() -> None:
     sub.add_parser("run", help="plan and process pending tasks")
     sub.add_parser("discover", help="generate research tasks without processing them")
     sub.add_parser("status", help="show current status")
+    sub.add_parser("opportunities", help="show ranked earning opportunities")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -50,6 +51,15 @@ def main() -> None:
             print(f"[{label}] {name}: {detail}")
         if not all(passed for _, passed, _ in checks):
             raise SystemExit(1)
+    elif args.command == "opportunities":
+        rows = store.opportunities()
+        if not rows:
+            print("Оценённых направлений пока нет. Сначала выполни run.")
+        for row in rows:
+            confidence = ("нет", "низкая", "средняя", "высокая")[row["confidence"]]
+            print(f"#{row['id']} | {row['score']}/100 | {confidence} уверенность | {row['name']}")
+            print(f"  {row['summary']}")
+            print(f"  Источников: {row['evidence_count']} | Следующий тест: {row['next_test']}")
     elif args.command == "status":
         counts = store.status_counts()
         print(
