@@ -50,7 +50,7 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("голодный до результата охотник", SYSTEM)
         self.assertIn("кратчайший реалистичный путь к первой оплате", SYSTEM)
         self.assertIn("не нарушать закон", SYSTEM)
-        self.assertIn("не трать деньги", SYSTEM)
+        self.assertIn("Не трать деньги", SYSTEM)
         self.assertIn("настойчивый и изобретательный", PLANNER_SYSTEM)
         self.assertIn("не застревай на одной нише", PLANNER_SYSTEM)
 
