@@ -238,8 +238,8 @@ class PlannerTests(unittest.TestCase):
             "audience": "Небольшие авторы",
             "draft": "Готовый набор календаря и инструкций для планирования публикаций.",
             "files": [
-                {"name": "START_HERE.md", "content": "# Начало работы\\n\\nЭтот набор помогает планировать публикации и отслеживать их статус. Используйте календарь для регулярного планирования."},
-                {"name": "calendar.csv", "content": "date,topic,status\\n2027-01-01,Example,planned"},
+                {"name": "START_HERE.md", "content": "# Начало работы\n\nЭтот набор помогает планировать публикации и отслеживать их статус. Используйте календарь для регулярного планирования."},
+                {"name": "calendar.csv", "content": "date,topic,status\n2027-01-01,Example,planned"},
             ],
             "listing": {
                 "title": "Набор шаблонов для авторов",
