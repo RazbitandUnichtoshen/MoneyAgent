@@ -8,6 +8,7 @@ from moneyagent.store import Store
 from moneyagent.workbench import build_workbench, render_workbench
 from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
 from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
+from moneyagent.funnel_analytics import build_funnel_analytics, render_funnel_analytics
 from moneyagent.payout_analytics import calculate_payout, record_payment, payment_rows, payment_summary
 from moneyagent.quickwins import rank_routes, render_quickwins
 from moneyagent.task_hunt import discover_task_candidates, render_candidates
@@ -50,6 +51,7 @@ def main() -> None:
     funnel_cmd = sub.add_parser("funnel", help="track progress from finding a buyer to payment; local-only history")
     funnel_sub = funnel_cmd.add_subparsers(dest="funnel_command", required=True)
     funnel_sub.add_parser("list", help="sync known leads and show the earning funnel")
+    funnel_sub.add_parser("stats", help="summarize actual replies, wins, payment conversions and time-to-paid")
     funnel_update = funnel_sub.add_parser("update", help="record a manually completed funnel stage")
     funnel_update.add_argument("url")
     funnel_update.add_argument("--stage", required=True, choices=STAGES)
@@ -239,7 +241,16 @@ def main() -> None:
                 print(f"  Следующее действие: {row['actions'][0]}")
         print(f"Полный список: {report_path}")
     elif args.command == "funnel":
-        if args.funnel_command == "list":
+        if args.funnel_command == "stats":
+            analytics = build_funnel_analytics(cfg.db_path)
+            report = render_funnel_analytics(analytics)
+            report_dir = ROOT / "reports"
+            report_dir.mkdir(exist_ok=True)
+            report_path = report_dir / "FUNNEL_ANALYTICS.md"
+            report_path.write_text(report, encoding="utf-8")
+            print(report)
+            print(f"Отчёт: {report_path}")
+        elif args.funnel_command == "list":
             added = sync_leads(cfg.db_path, store.buyer_signals(limit=500),
                                store.proposals(limit=500))
             rows = list_funnel(cfg.db_path)
