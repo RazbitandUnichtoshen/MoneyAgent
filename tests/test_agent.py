@@ -1,0 +1,77 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from moneyagent.agent import MoneyAgent
+from moneyagent.store import Store
+
+
+class FakeLLM:
+    def __init__(self, answer):
+        self.answer = answer
+        self.calls = 0
+
+    def ask(self, system, prompt):
+        self.calls += 1
+        return self.answer
+
+
+class PlannerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        (self.root / "memory").mkdir()
+        (self.root / "memory" / "strategy.md").write_text("Ищи простые цифровые услуги.", encoding="utf-8")
+        self.store = Store(self.root / "test.sqlite3")
+        self.store.initialize()
+        config = SimpleNamespace(
+            ollama_url="http://127.0.0.1:11434",
+            model="test",
+            timeout=1,
+            auto_plan_cooldown_hours=6,
+            auto_tasks_daily_limit=4,
+            auto_tasks_per_plan=2,
+            max_tasks=3,
+        )
+        self.agent = MoneyAgent(config, self.store, self.root)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_planner_adds_bounded_research_tasks(self):
+        self.agent.llm = FakeLLM(json.dumps([
+            "Изучить спрос на оформление карточек товаров для небольших магазинов",
+            "Сравнить бесплатные инструменты для создания субтитров и спрос на эту услугу",
+            "Третья лишняя задача, которая не должна попасть в очередь"
+        ], ensure_ascii=False))
+        added = self.agent.plan_tasks(force=True)
+        self.assertEqual(added, 2)
+        rows = self.store.pending(10)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["origin"], "auto")
+
+    def test_planner_cooldown_prevents_repeat(self):
+        self.agent.llm = FakeLLM('["Изучить востребованные цифровые услуги в малом бизнесе"]')
+        self.store.set_state("last_auto_plan_at", self.store.now())
+        self.assertEqual(self.agent.plan_tasks(), 0)
+        self.assertEqual(self.agent.llm.calls, 0)
+
+    def test_failed_planning_does_not_start_cooldown(self):
+        self.agent.llm = FakeLLM("not valid json")
+        self.assertEqual(self.agent.plan_tasks(force=True), 0)
+        self.assertIsNone(self.store.get_state("last_auto_plan_at"))
+        self.agent.llm = FakeLLM('["Изучить спрос на монтаж коротких роликов для малого бизнеса"]')
+        self.assertEqual(self.agent.plan_tasks(), 1)
+
+    def test_daily_limit_is_respected(self):
+        for index in range(4):
+            self.store.add_task("Автоматическая задача номер " + str(index), origin="auto")
+        self.agent.llm = FakeLLM('["Изучить спрос на перевод коротких видео"]')
+        self.assertEqual(self.agent.plan_tasks(force=True), 0)
+        self.assertEqual(self.agent.llm.calls, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
