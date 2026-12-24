@@ -187,7 +187,7 @@ class MoneyAgent:
             f" | вывод: {row['lesson'] or 'не указан'}"
             for row in experiments
         )
-        allocation = build_platform_allocation(self.config.db_path)
+        allocation = build_platform_allocation(self.store.path)
         allocation_text = "\n".join(
             f"- {row['platform']}: рекомендовано {row['recommended_share']}% усилий; "
             f"приоритет {row['priority_score']}/100; отклики {row['sent']}, ответы {row['replied']}, "
