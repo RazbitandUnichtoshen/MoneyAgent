@@ -29,6 +29,32 @@ class ExperimentJournalTests(unittest.TestCase):
         self.assertEqual(row["result"], "Есть ответы")
         self.assertEqual(row["lesson"], "Есть интерес")
 
+    def test_opportunities_are_saved_ranked_and_updated(self):
+        low = {
+            "name": "Перевод субтитров", "summary": "Перевод коротких роликов",
+            "demand": 2, "competition": 2, "time_to_revenue": 2,
+            "cost": 5, "risk": 4, "score": 57, "confidence": 1,
+            "evidence_count": 1, "next_test": "Проверить спрос",
+        }
+        high = {
+            "name": "Монтаж коротких видео", "summary": "Монтаж для авторов",
+            "demand": 4, "competition": 4, "time_to_revenue": 4,
+            "cost": 5, "risk": 4, "score": 85, "confidence": 2,
+            "evidence_count": 3, "next_test": "Сравнить площадки",
+        }
+        self.store.save_opportunity(low, source_task_id=1)
+        self.store.save_opportunity(high, source_task_id=2)
+        rows = self.store.opportunities()
+        self.assertEqual(rows[0]["name"], "Монтаж коротких видео")
+        low["score"] = 70
+        low["summary"] = "Обновлённое описание"
+        self.store.save_opportunity(low, source_task_id=3)
+        rows = self.store.opportunities()
+        self.assertEqual(len(rows), 2)
+        updated = next(row for row in rows if row["name"] == "Перевод субтитров")
+        self.assertEqual(updated["score"], 70)
+        self.assertEqual(updated["summary"], "Обновлённое описание")
+
     def test_auto_task_tracking_and_state(self):
         self.store.add_task("Проверить нишу", origin="auto")
         self.assertEqual(self.store.auto_tasks_today(), 1)
