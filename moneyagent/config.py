@@ -13,6 +13,7 @@ class Config:
     auto_tasks_per_plan: int
     auto_tasks_daily_limit: int
     auto_plan_cooldown_hours: int
+    buyer_rss_feeds: tuple[str, ...]
 
 
 def load_config(root: Path) -> Config:
@@ -35,4 +36,8 @@ def load_config(root: Path) -> Config:
         auto_tasks_per_plan=max(1, min(3, int(os.getenv("AUTO_TASKS_PER_PLAN", "2")))),
         auto_tasks_daily_limit=max(1, min(6, int(os.getenv("AUTO_TASKS_DAILY_LIMIT", "4")))),
         auto_plan_cooldown_hours=max(1, min(24, int(os.getenv("AUTO_PLAN_COOLDOWN_HOURS", "6")))),
+        buyer_rss_feeds=tuple(
+            item.strip() for item in os.getenv("BUYER_RSS_FEEDS", "").split(";")
+            if item.strip()
+        )[:5],
     )
