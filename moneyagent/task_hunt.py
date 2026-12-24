@@ -31,7 +31,7 @@ def normalize_candidate(item: dict, checked_at: str | None = None) -> dict | Non
         status = "possibly_open"
     return {
         "platform": platform, "title": title, "url": url, "region": region,
-        "task_type": kind, "status": status, "pay": "Не указана в доступном публичном фрагменте",
+        "task_type": kind, "opportunity_type": "microtask" if platform == "Adwa" else "project_invitation", "status": status, "pay": "Не указана в доступном публичном фрагменте",
         "deadline": "Неизвестно", "requirements": snippet or "Нужно открыть карточку и проверить требования.",
         "checked_at": checked_at or datetime.now(timezone.utc).isoformat(),
         "verification": "search_index_candidate; требуется открыть исходную карточку и подтвердить доступность в аккаунте",
@@ -168,7 +168,7 @@ def render_candidates(items: list[dict]) -> str:
         lines.append("Подходящих карточек не найдено. Это не доказывает отсутствие заданий: часть каталогов доступна только после входа или загружается JavaScript.")
     for index, row in enumerate(items, 1):
         lines.extend([f"## {index}. {row['title']}", f"- Площадка: {row['platform']} | регион: {row['region']}",
-                      f"- Тип: {row['task_type']} | статус поиска: {row['status']}",
+                      f"- Тип: {row['task_type']} | класс: {row.get('opportunity_type', 'candidate')} | статус поиска: {row['status']}",
                       f"- Оплата: {row['pay']} | срок: {row['deadline']}",
                       f"- Требования/фрагмент: {row['requirements']}",
                       f"- Проверка: {row['verification']} | {row['checked_at']}", f"- Карточка: {row['url']}", ""])
