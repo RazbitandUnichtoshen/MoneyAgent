@@ -27,7 +27,7 @@ def main() -> None:
     sub.add_parser("proposals", help="show prepared local proposal drafts and economics")
     sub.add_parser("portfolio", help="show generated demonstration portfolio samples")
     sub.add_parser("workbench", help="show prioritized buyer leads and remaining manual steps")
-    funnel_cmd = sub.add_parser("funnel", help="track progress from finding a buyer to payment")
+    funnel_cmd = sub.add_parser("funnel", help="track progress from finding a buyer to payment; local-only history")
     funnel_sub = funnel_cmd.add_subparsers(dest="funnel_command", required=True)
     funnel_sub.add_parser("list", help="sync known leads and show the earning funnel")
     funnel_update = funnel_sub.add_parser("update", help="record a manually completed funnel stage")
