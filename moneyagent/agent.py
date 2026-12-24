@@ -8,6 +8,7 @@ from .research import PublicResearch
 from .scoring import validate_opportunity
 from .platforms import validate_platform
 from .product_factory import build_product, validate_product_files
+from .product_review import validate_listing_draft
 
 
 SYSTEM = """Ты — MoneyAgent. Твой характер: голодный до результата охотник за возможностями.
@@ -282,7 +283,9 @@ class MoneyAgent:
                                         if not isinstance(package.get("files"), list) or not isinstance(package.get("listing"), dict):
                                             raise ValueError("Для цифрового продукта нужны files и listing.")
                                         action_package["files"] = validate_product_files(package["files"])
-                                        action_package["listing"] = package["listing"]
+                                        action_package["listing"] = validate_listing_draft(
+                                            package["listing"], {source["url"] for source in sources}
+                                        )
                         raw_platforms = parsed.get("platforms", [])
                         if isinstance(raw_platforms, list):
                             for raw_platform in raw_platforms[:8]:
