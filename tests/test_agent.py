@@ -107,6 +107,110 @@ class PlannerTests(unittest.TestCase):
         radar.assert_not_called()
         himalayas.assert_not_called()
 
+    def test_closed_openradar_source_task_is_not_sent_to_llm(self):
+        item = {
+            "id": "radar-closed-1", "url": "https://client.example/orders/closed-1",
+            "title": "Closed buyer order", "source_type": "openradar_gig",
+        }
+        self.store.remember_source_items("openradar", [item])
+        self.store.add_task("Проверить новый заказ OpenRadar: Closed buyer order",
+                            origin="source", source_item_url=item["url"])
+        self.agent.llm = FakeLLM('{"report":"should not run"}')
+        with patch("moneyagent.agent.OpenRadarClient") as client:
+            client.return_value.verify_gig.return_value = {
+                "status": "closed", "item": None, "note": "Live gate failed"
+            }
+            self.agent.run_once()
+        self.assertEqual(self.agent.llm.calls, 0)
+        row = self.store.recent(1)[0]
+        self.assertEqual(row["status"], "done")
+        report_path = self.root / row["result"]
+        report = report_path.read_text(encoding="utf-8")
+        self.assertIn("Live gate failed", report)
+        self.assertIn("Черновик предложения не создавался", report)
+
+    def test_only_recently_verified_active_openradar_signals_are_proposal_eligible(self):
+        urls = [
+            "https://client.example/orders/active-1",
+            "https://client.example/orders/closed-2",
+        ]
+        items = [
+            {"id": "radar-active-1", "url": urls[0], "title": "Active order"},
+            {"id": "radar-closed-2", "url": urls[1], "title": "Closed order"},
+        ]
+        self.store.remember_source_items("openradar", items)
+        for index, url in enumerate(urls):
+            self.store.save_buyer_signal({
+                "source_url": url, "title": f"Order {index}", "platform": "OpenRadar",
+                "buyer_need": "A buyer requests a concrete paid deliverable.",
+                "signal_type": "service_request", "budget": "Unknown", "deadline": "Unknown",
+                "posted_date": "2026-12-24", "status": "open", "buyer_intent_score": 5,
+                "fit_score": 5, "confidence": 2, "rationale": "Specific buyer request.",
+                "next_step": "Check the listing.",
+            })
+        with patch("moneyagent.agent.OpenRadarClient") as client:
+            client.return_value.verify_gig.side_effect = [
+                {"status": "active", "item": items[0], "note": "Live"},
+                {"status": "closed", "item": None, "note": "Removed"},
+            ]
+            eligible = self.agent._eligible_proposal_signals(self.store.buyer_signals())
+        self.assertEqual([row["source_url"] for row in eligible], [urls[0]])
+        by_url = {row["source_url"]: row for row in self.store.buyer_signals()}
+        self.assertEqual(by_url[urls[0]]["verification_status"], "active")
+        self.assertEqual(by_url[urls[1]]["verification_status"], "closed")
+        self.assertEqual(by_url[urls[1]]["status"], "closed")
+
+    def test_proposal_validation_receives_only_verified_openradar_signal_urls(self):
+        urls = [
+            "https://client.example/orders/active-3",
+            "https://client.example/orders/closed-4",
+        ]
+        items = [
+            {"id": "radar-active-3", "url": urls[0], "title": "Active order"},
+            {"id": "radar-closed-4", "url": urls[1], "title": "Closed order"},
+        ]
+        self.store.remember_source_items("openradar", items)
+        for index, url in enumerate(urls):
+            self.store.save_buyer_signal({
+                "source_url": url, "title": f"Order {index}", "platform": "OpenRadar",
+                "buyer_need": "A buyer requests a concrete paid deliverable.",
+                "signal_type": "service_request", "budget": "Unknown", "deadline": "Unknown",
+                "posted_date": "2026-12-24", "status": "open", "buyer_intent_score": 5,
+                "fit_score": 5, "confidence": 2, "rationale": "Specific buyer request.",
+                "next_step": "Check the listing.",
+            })
+        def proposal(url):
+            return {
+                "signal_url": url, "title": "Prepared offer",
+                "scope": "Deliver the requested work.", "deliverables": ["Completed deliverable"],
+                "hours_min": 1, "hours_max": 2, "price_amount": None, "currency": "EUR",
+                "pricing_basis": "Price remains unknown pending comparable evidence.",
+                "platform_fee_percent": None, "assumptions": "Buyer supplies required materials.",
+                "exclusions": "Additional work is excluded.", "client_questions": [],
+                "proposal_text": "I can prepare the requested deliverable after clarifying the scope.",
+                "confidence": 1, "source_urls": [],
+            }
+        self.agent.llm = FakeLLM(json.dumps({
+            "report": "Checked source leads.",
+            "proposals": [proposal(urls[0]), proposal(urls[1])],
+        }, ensure_ascii=False))
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return []
+        self.agent.researcher = FakeResearch()
+        self.store.add_task("Проверить состояние сохранённых заказов")
+        with patch("moneyagent.agent.OpenRadarClient") as client:
+            client.return_value.verify_gig.side_effect = [
+                {"status": "active", "item": items[0], "note": "Live"},
+                {"status": "closed", "item": None, "note": "Removed"},
+            ]
+            self.agent.run_once()
+        saved = self.store.proposals()
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]["signal_url"], urls[0])
+        self.assertIn(urls[0], self.agent.llm.last_prompt)
+        self.assertNotIn(urls[1], self.agent.llm.last_prompt)
+
     def test_agent_has_hungry_but_bounded_mission(self):
         from moneyagent.agent import SYSTEM, PLANNER_SYSTEM
 
