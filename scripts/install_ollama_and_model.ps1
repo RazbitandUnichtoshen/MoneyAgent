@@ -5,7 +5,7 @@ $Installer = Join-Path $env:TEMP "OllamaSetup-MoneyAgent.exe"
 $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Ollama"
 $OllamaExe = Join-Path $InstallDir "ollama.exe"
 
-Write-Output "MoneyAgent: подготовка локальной модели $Model"
+Write-Output "MoneyAgent: preparing local model $Model"
 
 $OllamaCommand = Get-Command ollama -ErrorAction SilentlyContinue
 if ($OllamaCommand) {
@@ -16,37 +16,37 @@ if ($OllamaCommand) {
     $InstallDrive = [System.IO.Path]::GetPathRoot($env:LOCALAPPDATA).TrimEnd(':\')
     $InstallFreeGB = [math]::Floor((Get-PSDrive -Name $InstallDrive).Free / 1GB)
     if ($InstallFreeGB -lt 5) {
-        throw "На диске установки Ollama меньше 5 ГБ свободного места."
+        throw "Less than 5 GB free on the Ollama installation drive."
     }
     $ModelRoot = if ($env:OLLAMA_MODELS) { $env:OLLAMA_MODELS } else { Join-Path $HOME ".ollama\models" }
     New-Item -ItemType Directory -Force -Path $ModelRoot | Out-Null
     $ModelDrive = [System.IO.Path]::GetPathRoot($ModelRoot).TrimEnd(':\')
     $ModelFreeGB = [math]::Floor((Get-PSDrive -Name $ModelDrive).Free / 1GB)
     if ($ModelDrive -eq $InstallDrive -and $ModelFreeGB -lt 11) {
-        throw ("Для Ollama и модели нужно ориентировочно 11 ГБ свободного места на диске " + $ModelDrive + ":")
+        throw ("Ollama and its model need approximately 11 GB free on drive " + $ModelDrive + ":")
     }
     if ($ModelDrive -ne $InstallDrive -and $ModelFreeGB -lt 6) {
-        throw ("Для загрузки модели нужно не менее 6 ГБ свободного места на диске " + $ModelDrive + ":")
+        throw ("The model download needs at least 6 GB free on drive " + $ModelDrive + ":")
     }
-    Write-Output "Скачиваю официальный установщик Ollama..."
+    Write-Output "Downloading the official Ollama installer..."
     Invoke-WebRequest -Uri "https://ollama.com/download/OllamaSetup.exe" -OutFile $Installer
     $Signature = Get-AuthenticodeSignature -FilePath $Installer
     if ($Signature.Status -ne "Valid" -or $Signature.SignerCertificate.Subject -notmatch "O=Ollama Inc") {
         Remove-Item $Installer -Force -ErrorAction SilentlyContinue
-        throw "Подпись установщика Ollama недействительна. Установка отменена."
+        throw "Ollama installer signature or publisher verification failed. Installation aborted."
     }
-    Write-Output "Запускаю установщик Ollama..."
+    Write-Output "Running the Ollama installer..."
     $Process = Start-Process -FilePath $Installer -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES" -PassThru
     $Process.WaitForExit()
     Remove-Item $Installer -Force -ErrorAction SilentlyContinue
-    if ($Process.ExitCode -ne 0) { throw "Установщик Ollama завершился с кодом $($Process.ExitCode)." }
+    if ($Process.ExitCode -ne 0) { throw "Ollama installer exited with code $($Process.ExitCode)." }
     $OllamaCommand = Get-Command ollama -ErrorAction SilentlyContinue
     if ($OllamaCommand) {
         $Ollama = $OllamaCommand.Source
     } elseif (Test-Path $OllamaExe) {
         $Ollama = $OllamaExe
     } else {
-        throw "Ollama установлена, но ollama.exe не найдена. Перезапусти приложение и повтори."
+        throw "Ollama was installed but ollama.exe was not found. Restart the app and retry."
     }
 }
 
@@ -57,7 +57,7 @@ if (-not $Server) {
     else { Start-Process -FilePath $Ollama -ArgumentList "serve" -WindowStyle Hidden }
 }
 
-Write-Output "Ожидаю запуск локального сервера Ollama..."
+Write-Output "Waiting for the local Ollama server..."
 $Ready = $false
 for ($i = 0; $i -lt 30; $i++) {
     try {
@@ -66,9 +66,9 @@ for ($i = 0; $i -lt 30; $i++) {
         break
     } catch { Start-Sleep -Seconds 2 }
 }
-if (-not $Ready) { throw "Сервер Ollama не запустился. Перезагрузи Windows и повтори." }
+if (-not $Ready) { throw "Ollama server did not start. Restart Windows and retry." }
 
-Write-Output "Загружаю модель $Model (это может занять время)..."
+Write-Output "Downloading model $Model (this may take a while)..."
 & $Ollama pull $Model
-if ($LASTEXITCODE -ne 0) { throw "Не удалось загрузить модель $Model." }
-Write-Output "Готово: Ollama установлена, модель $Model загружена."
+if ($LASTEXITCODE -ne 0) { throw "Failed to download model $Model." }
+Write-Output "Done: Ollama is installed and model $Model is downloaded."
