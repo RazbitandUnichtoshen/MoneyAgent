@@ -1,5 +1,6 @@
 from __future__ import annotations
 import argparse
+import sys
 from pathlib import Path
 from moneyagent.agent import MoneyAgent
 from moneyagent.config import load_config
@@ -16,7 +17,7 @@ from moneyagent.task_hunt import discover_task_candidates, render_candidates
 from moneyagent.suitability import load_profile, save_profile, score_candidate, render_profile
 from moneyagent.research import PublicResearch
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 STATUSES = ("proposed", "approved", "running", "won", "lost", "abandoned")
 
 def main() -> None:
