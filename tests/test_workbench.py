@@ -49,6 +49,7 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(by_url[closed["source_url"]]["readiness_score"], 0)
         self.assertLess(by_url[stale["source_url"]]["readiness_score"], 40)
         self.assertIn("не откликаться", " ".join(by_url[closed["source_url"]]["actions"]))
+        self.assertEqual(len(by_url[closed["source_url"]]["actions"]), 1)
 
     def test_unknown_status_caps_readiness_and_requires_manual_check(self):
         unknown = dict(self.signal, status="unknown")
