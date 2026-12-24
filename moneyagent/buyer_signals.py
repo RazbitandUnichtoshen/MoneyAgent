@@ -20,9 +20,9 @@ def validate_buyer_signal(item: dict, allowed_source_urls) -> dict:
 
     signal_type = item.get("signal_type")
     status = item.get("status")
-    if signal_type not in SIGNAL_TYPES:
+    if not isinstance(signal_type, str) or signal_type not in SIGNAL_TYPES:
         raise ValueError("Неизвестный тип сигнала покупателя.")
-    if status not in STATUSES:
+    if not isinstance(status, str) or status not in STATUSES:
         raise ValueError("Статус сигнала должен быть open, closed или unknown.")
     result["signal_type"] = signal_type
     result["status"] = status
