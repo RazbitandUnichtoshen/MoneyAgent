@@ -269,6 +269,10 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue((bundles[0] / "START_HERE.md").exists())
         self.assertTrue((bundles[0] / "calendar.csv").exists())
         self.assertTrue((bundles[0] / "PRODUCT_INFO.md").exists())
+        self.assertTrue((bundles[0] / "QUALITY_REPORT.md").exists())
+        self.assertTrue((bundles[0] / "LISTING_DRAFT.md").exists())
+        listing_text = (bundles[0] / "LISTING_DRAFT.md").read_text(encoding="utf-8")
+        self.assertIn("Ценовой ориентир", listing_text)
         report = next((self.root / "reports").glob("*.md")).read_text(encoding="utf-8")
         self.assertIn("Полный комплект цифрового продукта", report)
 
