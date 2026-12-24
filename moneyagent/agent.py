@@ -80,19 +80,37 @@ class MoneyAgent:
         strategy = strategy_path.read_text(encoding="utf-8") if strategy_path.exists() else ""
         notes = self.store.notes(limit=8)
         memory = "\n".join(f"- {row['category']}: {row['content']}" for row in notes)
-        experiments = self.store.experiments(limit=8)
+        experiments = self.store.experiments(limit=12)
         experiment_text = "\n".join(
-            f"- {row['hypothesis']} [{row['status']}]: {row['result']} {row['lesson']}"
+            f"- {row['hypothesis']} [{row['status']}]"
+            f" | направление: {row['opportunity_name'] or 'не привязано'}"
+            f" | результат: {row['result'] or 'не указан'}"
+            f" | вывод: {row['lesson'] or 'не указан'}"
             for row in experiments
+        )
+        ranked = self.store.opportunities(limit=8)
+        opportunity_text = "\n".join(
+            f"- {row['name']} | рейтинг {row['effective_score']}/100 (база {row['score']})"
+            f" | уверенность {row['confidence']}/3"
+            f" | тесты: {row['experiment_wins']} успешных, {row['experiment_losses']} неудачных"
+            f" | следующий тест: {row['next_test']}"
+            for row in ranked
         )
         recent = self.store.recent_titles(limit=60)
         prompt = (
             f"Стратегия проекта:\n{strategy or 'Начинай с простых цифровых услуг и проверки спроса.'}\n\n"
             f"Память:\n{memory or 'Нет записей.'}\n\n"
-            f"Эксперименты:\n{experiment_text or 'Пока нет.'}\n\n"
+            f"Рейтинг направлений и фактические итоги:\n{opportunity_text or 'Направления ещё не оценены.'}\n\n"
+            f"Журнал экспериментов:\n{experiment_text or 'Пока нет.'}\n\n"
             f"Недавние задачи, не повторяй их:\n" + "\n".join(f"- {title}" for title in recent)
             + f"\n\nСоздай не более {min(self.config.auto_tasks_per_plan, daily_remaining)} новых задач. "
-            "Выбирай разнообразные направления, проверяемые открытым веб-поиском."
+            "Сначала используй накопленные результаты: для успешных направлений предложи следующий "
+            "непроверенный сегмент, пакет услуги или бесплатный способ подтвердить повторяемость спроса; "
+            "для неудачных выясни конкретную причину или предложи существенно иной подход, не повторяя "
+            "тот же тест. Не объявляй единичный успех доказательством устойчивого спроса. "
+            "Если данных мало, исследуй новые ниши. Каждая задача должна проверять один конкретный вопрос, "
+            "быть выполнимой кабинетно по открытым источникам и не требовать контакта с людьми. "
+            "Не создавай эксперименты и не выполняй действия — только исследовательские задачи."
         )
         try:
             raw = self.llm.ask(PLANNER_SYSTEM, prompt)
