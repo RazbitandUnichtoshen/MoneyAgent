@@ -154,6 +154,45 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(len(reports), 1)
         self.assertIn("79/100", reports[0].read_text(encoding="utf-8"))
 
+    def test_run_saves_evidence_backed_platform_conditions(self):
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return [{
+                    "title": "Official platform fees",
+                    "url": "https://example.com/fees",
+                    "snippet": "Official fee details",
+                    "text": "Public platform information",
+                }]
+
+        platform = {
+            "name": "Example Platform",
+            "url": "https://example.com",
+            "availability": "Доступность в стране владельца не проверена",
+            "registration": "Аккаунт обязателен",
+            "fees": "Неизвестно",
+            "payout_threshold": "Неизвестно",
+            "payout_timing": "Неизвестно",
+            "restrictions": "Проверить региональные правила",
+            "source_urls": ["https://example.com/fees"],
+            "checked_date": "2026-12-24",
+        }
+        self.agent.llm = FakeLLM(json.dumps({
+            "report": "Условия площадки требуют дополнительной проверки.",
+            "opportunity": None,
+            "action_package": None,
+            "platforms": [platform],
+        }, ensure_ascii=False))
+        self.agent.researcher = FakeResearch()
+        self.store.add_task("Проверить комиссии и выплаты на Example Platform")
+        self.agent.run_once()
+
+        rows = self.store.platforms()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["name"], "Example Platform")
+        self.assertEqual(rows[0]["fees"], "Неизвестно")
+        reports = list((self.root / "reports").glob("*.md"))
+        self.assertIn("Подходящие площадки", reports[0].read_text(encoding="utf-8"))
+
     def test_run_saves_action_package_as_local_draft(self):
         class FakeResearch:
             def research(self, query, limit=3):
