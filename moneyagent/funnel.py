@@ -77,6 +77,7 @@ def sync_leads(db_path, signals, proposals) -> int:
 
 
 def update_stage(db_path, source_url: str, stage: str, title: str = "", note: str = "") -> None:
+    initialize_funnel(db_path)
     if stage not in STAGES:
         raise ValueError("Недопустимый этап: " + ", ".join(STAGES))
     url = str(source_url).strip()
