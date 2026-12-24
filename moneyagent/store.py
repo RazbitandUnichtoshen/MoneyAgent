@@ -43,6 +43,15 @@ class Store:
                     source_task_id INTEGER,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS earning_platforms (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    url TEXT NOT NULL, availability TEXT NOT NULL,
+                    registration TEXT NOT NULL, fees TEXT NOT NULL,
+                    payout_threshold TEXT NOT NULL, payout_timing TEXT NOT NULL,
+                    restrictions TEXT NOT NULL, source_urls TEXT NOT NULL,
+                    checked_date TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS agent_state (
                     key TEXT PRIMARY KEY, value TEXT NOT NULL
                 );
@@ -255,6 +264,37 @@ class Store:
                 ORDER BY effective_score DESC, o.confidence DESC, o.evidence_count DESC, o.updated_at DESC
                 LIMIT ?
             """, (limit,)).fetchall()
+
+
+    def save_platform(self, item: dict):
+        now = self.now()
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO earning_platforms(
+                    name,url,availability,registration,fees,payout_threshold,
+                    payout_timing,restrictions,source_urls,checked_date,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(name) DO UPDATE SET
+                    url=excluded.url, availability=excluded.availability,
+                    registration=excluded.registration, fees=excluded.fees,
+                    payout_threshold=excluded.payout_threshold,
+                    payout_timing=excluded.payout_timing,
+                    restrictions=excluded.restrictions,
+                    source_urls=excluded.source_urls,
+                    checked_date=excluded.checked_date, updated_at=excluded.updated_at
+            """, (
+                item["name"], item["url"], item["availability"], item["registration"],
+                item["fees"], item["payout_threshold"], item["payout_timing"],
+                item["restrictions"], "\\n".join(item["source_urls"]),
+                item["checked_date"], now,
+            ))
+
+    def platforms(self, limit: int = 50):
+        with self.connect() as db:
+            return db.execute(
+                "SELECT * FROM earning_platforms ORDER BY checked_date DESC, name LIMIT ?",
+                (limit,),
+            ).fetchall()
 
     def remember(self, category: str, content: str):
         with self.connect() as db:
