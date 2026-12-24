@@ -23,6 +23,12 @@ class FunnelTests(unittest.TestCase):
         self.assertEqual(row["stage"], "discovered")
         self.assertEqual(row["event_count"], 1)
 
+    def test_platform_is_imported_and_owner_can_set_it(self):
+        sync_leads(self.db, [{"source_url": self.url, "title": "Audit", "platform": "Adwa"}], [])
+        self.assertEqual(list_funnel(self.db)[0]["platform"], "Adwa")
+        update_stage(self.db, self.url, "sent_manually", platform="uTest")
+        self.assertEqual(list_funnel(self.db)[0]["platform"], "uTest")
+
     def test_sync_marks_existing_proposal(self):
         sync_leads(self.db, [{"source_url": self.url, "title": "Audit"}],
                    [{"signal_url": self.url}])
