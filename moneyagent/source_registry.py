@@ -42,10 +42,10 @@ class SourceManager:
         reports.mkdir(exist_ok=True)
         (reports / filename).write_text(content, encoding="utf-8")
 
-    def refresh(self) -> dict:
+    def refresh(self, force: bool = False) -> dict:
         results = {}
         for spec in self.specs:
-            if not spec.enabled or not self.store.source_due(spec.name):
+            if not spec.enabled or (not force and not self.store.source_due(spec.name)):
                 continue
             self.store.start_source_run(spec.name)
             try:
