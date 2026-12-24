@@ -405,7 +405,7 @@ class PlannerTests(unittest.TestCase):
             "summary": "A fictional audit demonstrates a structured review of a sample product page.",
             "files": [{
                 "name": "audit.md",
-                "content": "# Demonstration audit\\n\\nThis fictional audit checks clarity, product details, mobile usability and calls to action using synthetic observations only.\\n",
+                "content": "# Demonstration audit\n\nThis fictional audit checks clarity, product details, mobile usability and calls to action using synthetic observations only.\n",
             }],
         }
         self.agent.llm = FakeLLM(json.dumps({
