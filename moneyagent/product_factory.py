@@ -42,7 +42,7 @@ def validate_product_files(files):
     return validated
 
 
-def build_product(root: Path, task_id: int, stamp: str, title: str, files: list, listing=None, allowed_source_urls=None) -> dict:
+def build_product(root: Path, task_id: int, stamp: str, title: str, files: list, listing=None, allowed_source_urls=None, demand_evidence=None) -> dict:
     """Write validated text files into reports/products; never execute generated content."""
     validated = validate_product_files(files)
     findings = review_product_files(validated)
@@ -81,6 +81,24 @@ def build_product(root: Path, task_id: int, stamp: str, title: str, files: list,
         manifest + f"\nАвтопроверка: {len(blockers)} блокирующих замечаний, {len(warnings)} предупреждений.\n",
         encoding="utf-8", newline=""
     )
+    if demand_evidence:
+        evidence_text = (
+            "# Основание спроса\n\n"
+            "Продукт подготовлен на основе нескольких сохранённых публичных запросов. "
+            "Это подтверждение существования запросов, а не гарантия продаж. "
+            "Перед выпуском проверьте, что потребность остаётся актуальной.\n\n"
+            + "".join(
+                f"## {item['title']}\n\n"
+                f"- Площадка: {item['platform']}\n"
+                f"- Потребность: {item['buyer_need']}\n"
+                f"- Бюджет в объявлении: {item['budget']}\n"
+                f"- Дата публикации: {item['posted_date']}\n"
+                f"- Оценка намерения: {item['buyer_intent_score']}/5; соответствие: {item['fit_score']}/5\n"
+                f"- Источник: {item['source_url']}\n\n"
+                for item in demand_evidence
+            )
+        )
+        (destination / "DEMAND_EVIDENCE.md").write_text(evidence_text, encoding="utf-8", newline="")
     if listing_data:
         listing_text = (
             f"# Черновик карточки товара\n\n"
