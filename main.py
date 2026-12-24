@@ -273,13 +273,13 @@ def main() -> None:
             rows = list_funnel(cfg.db_path)
             print(f"Воронка: {len(rows)} заказов; новых добавлено: {added}")
             for row in rows:
-                print(f"[{LABELS[row['stage']]}] {row['title']}")
+                print(f"[{LABELS[row['stage']]}] {row['title']} | площадка: {row.get('platform') or 'не указана'}")
                 print(f"  {row['source_url']} | событий: {row['event_count']} | обновлено: {row['updated_at']}")
                 if row["note"]:
                     print(f"  Примечание: {row['note']}")
         elif args.funnel_command == "update":
             update_stage(cfg.db_path, args.url, args.stage, args.title, args.note, args.platform)
-            print(f"Этап записан: {LABELS[args.stage]}. Внешние действия не выполнялись.")
+            print(f"Этап записан: {LABELS[args.stage]}; площадка: {args.platform or 'без изменений'}. Внешние действия не выполнялись.")
         elif args.funnel_command == "history":
             for event in funnel_history(cfg.db_path, args.url):
                 print(f"{event['created_at']} | {LABELS[event['stage']]}")
