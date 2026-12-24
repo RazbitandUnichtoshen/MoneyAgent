@@ -256,7 +256,7 @@ class Desktop:
                 if not local_years.get().strip():
                     clear_fields.append("local_years")
                 save_profile(path, updates, clear_fields=clear_fields)
-                self.append("\\nProfile saved locally. New task matching will use these details.\\n")
+                self.append("\nПрофиль сохранён локально. По нему будут фильтроваться новые задания.\n")
                 window.destroy()
             except (ValueError, OSError) as exc:
                 messagebox.showerror("Проверь данные", str(exc), parent=window)
