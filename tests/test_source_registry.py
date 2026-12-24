@@ -62,7 +62,7 @@ class SourceManagerTests(unittest.TestCase):
         with patch("moneyagent.source_registry.OpenRadarClient") as radar, \
              patch("moneyagent.source_registry.HimalayasClient") as himalayas, \
              patch("moneyagent.source_registry.FreeHireClient") as freehire, \
-             patch("moneyagent.source_registry.render_himalayas_report") as render, \
+             patch("moneyagent.source_registry.render_himalayas_report", return_value="# report") as render, \
              patch("moneyagent.source_registry.render_openradar_report", return_value="# radar"), \
              patch("moneyagent.source_registry.render_freehire_report", return_value="# freehire"):
             radar.return_value.search_gigs.return_value = []
