@@ -440,6 +440,8 @@ class MoneyAgent:
                     "platform": row["platform"], "buyer_need": row["buyer_need"],
                     "budget": row["budget"], "deadline": row["deadline"],
                     "posted_date": row["posted_date"], "status": row["status"],
+                    "buyer_intent_score": row["buyer_intent_score"],
+                    "fit_score": row["fit_score"], "confidence": row["confidence"],
                     "verification_status": row.get("verification_status", "unverified"),
                     "last_verified_at": row.get("last_verified_at"),
                     "verification_note": row.get("verification_note", ""),
