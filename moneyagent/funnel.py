@@ -35,9 +35,13 @@ def initialize_funnel(db_path) -> None:
                 stage TEXT NOT NULL,
                 note TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                platform TEXT NOT NULL DEFAULT ''
             )
         """)
+        columns = {row[1] for row in db.execute("PRAGMA table_info(earning_funnel)")}
+        if "platform" not in columns:
+            db.execute("ALTER TABLE earning_funnel ADD COLUMN platform TEXT NOT NULL DEFAULT ''")
         db.execute("""
             CREATE TABLE IF NOT EXISTS earning_funnel_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,9 +68,9 @@ def sync_leads(db_path, signals, proposals) -> int:
             stage = "proposal_prepared" if url in proposal_urls else "discovered"
             cur = db.execute("""
                 INSERT OR IGNORE INTO earning_funnel
-                (source_url,title,stage,note,created_at,updated_at)
-                VALUES(?,?,?,?,?,?)
-            """, (url, title[:300], stage, "", now, now))
+                (source_url,title,stage,note,created_at,updated_at,platform)
+                VALUES(?,?,?,?,?,?,?)
+            """, (url, title[:300], stage, "", now, now, str(signal.get("platform", "")).strip()[:120]))
             if cur.rowcount:
                 db.execute("""
                     INSERT INTO earning_funnel_events(source_url,stage,note,created_at)
@@ -76,7 +80,8 @@ def sync_leads(db_path, signals, proposals) -> int:
     return added
 
 
-def update_stage(db_path, source_url: str, stage: str, title: str = "", note: str = "") -> None:
+def update_stage(db_path, source_url: str, stage: str, title: str = "", note: str = "",
+                 platform: str = "") -> None:
     initialize_funnel(db_path)
     if stage not in STAGES:
         raise ValueError("Недопустимый этап: " + ", ".join(STAGES))
@@ -86,15 +91,16 @@ def update_stage(db_path, source_url: str, stage: str, title: str = "", note: st
     now = _now()
     safe_note = str(note or "").strip()[:1000]
     with sqlite3.connect(db_path) as db:
-        row = db.execute("SELECT title FROM earning_funnel WHERE source_url=?", (url,)).fetchone()
+        row = db.execute("SELECT title,platform FROM earning_funnel WHERE source_url=?", (url,)).fetchone()
         final_title = (str(title).strip()[:300] if title else (row[0] if row else url))
+        final_platform = str(platform).strip()[:120] or (row[1] if row else "")
         db.execute("""
-            INSERT INTO earning_funnel(source_url,title,stage,note,created_at,updated_at)
-            VALUES(?,?,?,?,?,?)
+            INSERT INTO earning_funnel(source_url,title,stage,note,created_at,updated_at,platform)
+            VALUES(?,?,?,?,?,?,?)
             ON CONFLICT(source_url) DO UPDATE SET
                 title=excluded.title, stage=excluded.stage, note=excluded.note,
-                updated_at=excluded.updated_at
-        """, (url, final_title, stage, safe_note, now, now))
+                updated_at=excluded.updated_at, platform=excluded.platform
+        """, (url, final_title, stage, safe_note, now, now, final_platform))
         db.execute("""
             INSERT INTO earning_funnel_events(source_url,stage,note,created_at)
             VALUES(?,?,?,?)
