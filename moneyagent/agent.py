@@ -11,6 +11,7 @@ from .product_factory import build_product, validate_product_files
 from .product_review import validate_listing_draft
 from .buyer_signals import validate_buyer_signal
 from .proposals import validate_proposal, render_proposal
+from .portfolio_samples import validate_portfolio_sample, build_portfolio_sample
 
 
 SYSTEM = """Ты — MoneyAgent. Твой характер: голодный до результата охотник за возможностями.
@@ -272,6 +273,22 @@ class MoneyAgent:
                     )
                     source_section += f"{index}. [{source['title']}]({source['url']})\n"
 
+                known_signals = self.store.buyer_signals(limit=100)
+                known_proposals = self.store.proposals(limit=100)
+                portfolio_context = []
+                proposals_by_signal = {item["signal_url"]: item for item in known_proposals}
+                for signal in known_signals:
+                    proposal = proposals_by_signal.get(signal["source_url"])
+                    if proposal:
+                        portfolio_context.append({
+                            "signal_url": signal["source_url"],
+                            "buyer_need": signal["buyer_need"],
+                            "signal_title": signal["title"],
+                            "proposal_title": proposal["title"],
+                            "scope": proposal.get("scope", ""),
+                            "deliverables": proposal.get("deliverables", []),
+                            "exclusions": proposal.get("exclusions", ""),
+                        })
                 prompt = (
                     f"Задача: {task['title']}\n\n"
                     f"Краткая память агента:\n{context or 'Пока нет записей.'}\n\n"
@@ -321,7 +338,20 @@ class MoneyAgent:
                     "Если известны и цена, и комиссия, рассчитай estimated_net не нужно — система посчитает сама. "
                     "proposal.signal_url должен совпадать с ранее сохранённым buyer_signal, "
                     "source_urls — только с реально загруженными страницами. "
-                    "Предложения только сохраняются локально, ничего не отправляй и не подавай."
+                    "Предложения только сохраняются локально, ничего не отправляй и не подавай. "
+                    "Также подготовь portfolio_samples: до 3 небольших демонстрационных работ для "
+                    "уже сохранённых запросов из следующего контекста (JSON): "
+                    + json.dumps(portfolio_context, ensure_ascii=False) + ". "
+                    "Каждый образец обязан ссылаться на точный signal_url из контекста и существующий "
+                    "черновик предложения. Верни объект {signal_url,title,summary,files}; files — "
+                    "1–6 полностью заполненных файлов .md/.txt/.csv/.tsv/.html/.json. "
+                    "Создавай полезный конкретный пример результата, подходящий под buyer_need и scope. "
+                    "Используй только вымышленные/синтетические данные и собственный текст; не копируй "
+                    "тексты, изображения, брендовые материалы или персональные данные заказчика. "
+                    "Не утверждай, что работа выполнена для клиента, и не выдумывай опыт владельца. "
+                    "Не включай скрипты, iframe, формы, обработчики событий, javascript: или data: ссылки. "
+                    "Это локальные демонстрации, ничего не отправляй и не публикуй. "
+                    "Если подходящего сигнала с предложением нет — верни пустой массив."
                 )
                 raw_result = self.llm.ask(SYSTEM, prompt)
                 if not raw_result:
@@ -332,6 +362,7 @@ class MoneyAgent:
                 saved_platforms = []
                 saved_buyer_signals = []
                 saved_proposals = []
+                saved_portfolio_samples = []
                 try:
                     payload = raw_result.replace("```json", "").replace("```", "").strip()
                     parsed = json.loads(payload)
@@ -374,6 +405,16 @@ class MoneyAgent:
                                     saved_proposals.append(proposal)
                                 except (ValueError, TypeError) as proposal_error:
                                     print(f"Черновик предложения пропущен: {proposal_error}")
+                        raw_samples = parsed.get("portfolio_samples", [])
+                        if isinstance(raw_samples, list):
+                            current_proposals = self.store.proposals(limit=500)
+                            proposal_titles = {item["signal_url"]: item["title"] for item in current_proposals}
+                            for raw_sample in raw_samples[:3]:
+                                try:
+                                    sample = validate_portfolio_sample(raw_sample, proposal_titles)
+                                    saved_portfolio_samples.append(sample)
+                                except (ValueError, TypeError) as sample_error:
+                                    print(f"Образец портфолио пропущен: {sample_error}")
                         raw_platforms = parsed.get("platforms", [])
                         if isinstance(raw_platforms, list):
                             for raw_platform in raw_platforms[:8]:
@@ -464,6 +505,24 @@ class MoneyAgent:
                                 f"предупреждений: {product['warnings']}).\n"
                                 f"Карточка товара: {product['path']}/LISTING_DRAFT.md\n"
                                 f"Проверка качества: {product['path']}/QUALITY_REPORT.md\n"
+                            )
+                if saved_portfolio_samples:
+                    portfolio_dir = reports / "portfolio"
+                    portfolio_dir.mkdir(exist_ok=True)
+                    for sample in saved_portfolio_samples:
+                        sample_stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                        artifact = build_portfolio_sample(self.root, task["id"], sample_stamp, sample)
+                        self.store.save_portfolio_sample(sample, artifact["path"])
+                        with report_path.open("a", encoding="utf-8") as report:
+                            report.write(
+                                f"\n## Демонстрационный образец портфолио\n\n"
+                                f"- **{sample['title']}** — {artifact['path']} "
+                                f"({artifact['file_count']} файлов, {artifact['bytes']} байт; "
+                                f"предупреждений: {artifact['warnings']}).\n"
+                                f"- Заказ: {sample['signal_url']}\n"
+                                f"- Черновик предложения: {sample['proposal_title']}\n"
+                                "- Образец вымышленный; не является реальной клиентской работой. "
+                                "Не отправлен и не опубликован.\n"
                             )
                 if saved_proposals:
                     proposal_dir = reports / "proposals"
