@@ -44,6 +44,43 @@ class PlannerTests(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    def test_freehire_refresh_writes_separate_report_without_running_tasks(self):
+        from unittest.mock import patch
+
+        self.agent.config.freehire_auto_refresh = True
+        job = {
+            "public_slug": "sample-contract",
+            "title": "Sample freelance contract",
+            "company": "Example",
+            "location": "Remote",
+            "employment_type": ["freelance"],
+            "regions": ["eu"],
+            "countries": ["PL"],
+            "posted_at": "2026-12-24T08:00:00Z",
+            "last_seen_at": "2026-12-24T09:00:00Z",
+            "salary": {"min": None, "max": None, "currency": "", "period": ""},
+            "description": "A sample contract.",
+            "source": "Example",
+            "reality": "fresh",
+            "url": "https://freehire.me/jobs/sample-contract",
+            "status": "open",
+        }
+        with patch("moneyagent.agent.FreeHireClient") as client:
+            client.return_value.search.return_value = [job]
+            self.agent.refresh_freehire()
+        report = self.root / "reports" / "FREEHIRE_REMOTE_JOBS.md"
+        self.assertTrue(report.exists())
+        self.assertIn("Sample freelance contract", report.read_text(encoding="utf-8"))
+        self.assertFalse(self.store.buyer_signals())
+
+    def test_freehire_refresh_is_skipped_when_disabled(self):
+        from unittest.mock import patch
+
+        self.agent.config.freehire_auto_refresh = False
+        with patch("moneyagent.agent.FreeHireClient") as client:
+            self.agent.refresh_freehire()
+        client.assert_not_called()
+
     def test_agent_has_hungry_but_bounded_mission(self):
         from moneyagent.agent import SYSTEM, PLANNER_SYSTEM
 
