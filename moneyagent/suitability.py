@@ -111,10 +111,10 @@ def score_candidate(candidate: dict, profile: dict) -> dict:
     elif opportunity == "microtask":
         friction = 10
     fit_component = round((fit or 0) * 0.3)
-    first_payment = max(0, min(100, fit_component + payout_clarity + payout_speed + access + friction))
+    first_payment = 0 if mismatch else max(0, min(100, fit_component + payout_clarity + payout_speed + access + friction))
     reasons = [explanation for _, explanation in checks]
     if mismatch:
-        reasons.append("Есть как минимум одно известное несоответствие требованиям.")
+        reasons.append("Есть известное несоответствие обязательному требованию; приоритет обнулён.")
     if fit is None:
         reasons.append("Профиль почти пуст: оценка соответствия предварительная.")
     return {
