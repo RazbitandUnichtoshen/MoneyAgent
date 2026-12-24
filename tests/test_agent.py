@@ -51,7 +51,7 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("кратчайший реалистичный путь к первой оплате", SYSTEM)
         self.assertIn("не нарушать закон", SYSTEM)
         self.assertIn("Не трать деньги", SYSTEM)
-        self.assertIn("настойчивый и изобретательный", PLANNER_SYSTEM)
+        self.assertIn("настойчивым и изобретательным", PLANNER_SYSTEM)
         self.assertIn("не застревай на одной нише", PLANNER_SYSTEM)
         self.assertIn("официальные комиссии", PLANNER_SYSTEM)
         self.assertIn("правила вывода денег", PLANNER_SYSTEM)
