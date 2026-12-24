@@ -428,12 +428,34 @@ class PlannerTests(unittest.TestCase):
             def research(self, query, limit=3):
                 return []
 
+        demand_signals = []
+        for index in (1, 2):
+            signal = {
+                "title": f"Content planning request {index}",
+                "platform": f"Public board {index}",
+                "buyer_need": "A reusable content planning calendar and tracking template.",
+                "signal_type": "service_request",
+                "budget": "Unknown",
+                "deadline": "Unknown",
+                "posted_date": "2026-12-20",
+                "status": "open",
+                "buyer_intent_score": 4,
+                "fit_score": 4,
+                "confidence": 2,
+                "rationale": "Specific buyer need.",
+                "next_step": "Verify listing remains open.",
+                "source_url": f"https://buyers.example/request/{index}",
+            }
+            self.store.save_buyer_signal(signal)
+            demand_signals.append(signal["source_url"])
+
         package = {
             "type": "product_outline",
             "title": "Набор шаблонов для авторов",
             "platform": "Не выбрана",
             "audience": "Небольшие авторы",
             "draft": "Готовый набор календаря и инструкций для планирования публикаций.",
+            "demand_signal_urls": demand_signals,
             "files": [
                 {"name": "START_HERE.md", "content": "# Начало работы\n\nЭтот набор помогает планировать публикации и отслеживать их статус. Используйте календарь для регулярного планирования."},
                 {"name": "calendar.csv", "content": "date,topic,status\n2027-01-01,Example,planned"},
@@ -468,6 +490,7 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue((bundles[0] / "PRODUCT_INFO.md").exists())
         self.assertTrue((bundles[0] / "QUALITY_REPORT.md").exists())
         self.assertTrue((bundles[0] / "LISTING_DRAFT.md").exists())
+        self.assertTrue((bundles[0] / "DEMAND_EVIDENCE.md").exists())
         listing_text = (bundles[0] / "LISTING_DRAFT.md").read_text(encoding="utf-8")
         self.assertIn("Ценовой ориентир", listing_text)
         report = next((self.root / "reports").glob("*.md")).read_text(encoding="utf-8")
