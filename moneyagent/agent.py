@@ -6,6 +6,7 @@ import re
 from .llm import Ollama
 from .research import PublicResearch
 from .scoring import validate_opportunity
+from .platforms import validate_platform
 
 
 SYSTEM = """Ты — MoneyAgent. Твой характер: голодный до результата охотник за возможностями.
@@ -40,6 +41,20 @@ SYSTEM = """Ты — MoneyAgent. Твой характер: голодный д�
     "owner_steps": "Что владельцу останется сделать вручную",
     "risks": "Ограничения и что нужно проверить"
   },
+  "platforms": [
+    {
+      "name": "Название площадки",
+      "url": "Официальная публичная страница",
+      "availability": "Страны и ограничения доступности или Неизвестно",
+      "registration": "Требования к аккаунту и верификации",
+      "fees": "Комиссии и обязательные платежи или Неизвестно",
+      "payout_threshold": "Минимум для вывода или Неизвестно",
+      "payout_timing": "Сроки выплат или Неизвестно",
+      "restrictions": "Ограничения, возраст, типы работ, регион",
+      "source_urls": ["Публичный URL, подтверждающий условия"],
+      "checked_date": "YYYY-MM-DD"
+    }
+  ],
   "opportunity": null ИЛИ {
     "name": "Короткое название направления",
     "summary": "Что продаётся и кому",
@@ -222,7 +237,13 @@ class MoneyAgent:
                     "Оцени возможность заработка только по данным из задачи и источников. "
                     "Не выдумывай статистику, цены, спрос и конкурентов. Если источник не подтверждает "
                     "показатель, ставь консервативную оценку и снижай confidence. "
-                    "Ссылки на источники включи в report."
+                    "Ссылки на источники включи в report. "
+                    "Дополнительно верни platforms: только конкретные площадки, которые реально подходят "
+                    "для найденной услуги. Условия комиссий, регистрации, вывода денег и региональной "
+                    "доступности подтверждай официальными публичными источниками; если факт не найден, "
+                    "пиши Неизвестно, не угадывай. Укажи дату проверки и URL источника для каждого факта. "
+                    "Не предлагай площадки с обязательными платежами до заработка как варианты с нулевым бюджетом. "
+                    "Комиссию, удерживаемую только после получения оплаты, явно отличай от стартовых расходов."
                 )
                 raw_result = self.llm.ask(SYSTEM, prompt)
                 if not raw_result:
@@ -230,6 +251,7 @@ class MoneyAgent:
                 result = raw_result
                 opportunity = None
                 action_package = None
+                saved_platforms = []
                 try:
                     payload = raw_result.replace("```json", "").replace("```", "").strip()
                     parsed = json.loads(payload)
@@ -243,6 +265,15 @@ class MoneyAgent:
                                 if (package["type"] in allowed_types and 3 <= len(package["title"]) <= 140
                                         and 30 <= len(package["draft"]) <= 24000):
                                     action_package = {key: package[key].strip() for key in required}
+                        raw_platforms = parsed.get("platforms", [])
+                        if isinstance(raw_platforms, list):
+                            for raw_platform in raw_platforms[:8]:
+                                try:
+                                    platform = validate_platform(raw_platform)
+                                    self.store.save_platform(platform)
+                                    saved_platforms.append(platform)
+                                except (ValueError, TypeError) as platform_error:
+                                    print(f"Карточка площадки пропущена: {platform_error}")
                         if parsed.get("opportunity") is not None:
                             opportunity = validate_opportunity(parsed["opportunity"])
                             self.store.save_opportunity(opportunity, source_task_id=task["id"])
@@ -263,6 +294,13 @@ class MoneyAgent:
                        f"{opportunity['evidence_count']}.\n\n"
                        f"Следующий бесплатный тест: {opportunity['next_test']}\n\n"
                        if opportunity else "")
+                    + ("## Подходящие площадки\n\n" + "".join(
+                        f"- **{p['name']}** — {p['availability']}; комиссии: {p['fees']}; "
+                        f"вывод: {p['payout_threshold']}; сроки: {p['payout_timing']}; "
+                        f"проверено: {p['checked_date']}. Источники: "
+                        + ", ".join(p["source_urls"]) + "\\n"
+                        for p in saved_platforms
+                    ) + "\\n" if saved_platforms else "")
                     + f"## Источники\n\n{source_section or 'Источники не получены.'}",
                     encoding="utf-8",
                 )
