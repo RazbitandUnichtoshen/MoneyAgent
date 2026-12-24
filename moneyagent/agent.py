@@ -80,6 +80,8 @@ class MoneyAgent:
             candidates = json.loads(raw)
             if not isinstance(candidates, list):
                 raise ValueError("Планировщик вернул не JSON-массив.")
+            # A valid planning pass consumes the cooldown even if every suggestion is rejected.
+            self.store.set_state("last_auto_plan_at", now.isoformat())
             known = {self._normalize(title) for title in recent}
             added = 0
             limit = min(self.config.auto_tasks_per_plan, daily_remaining)
@@ -100,8 +102,6 @@ class MoneyAgent:
                     break
             if added == 0:
                 print("Новых подходящих задач не найдено.")
-            else:
-                self.store.set_state("last_auto_plan_at", now.isoformat())
             return added
         except Exception as exc:
             print(f"Автопланирование не удалось: {type(exc).__name__}: {exc}")
