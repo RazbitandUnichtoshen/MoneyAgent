@@ -88,7 +88,7 @@ def main() -> None:
             print(f"  Почему подходит: {row['rationale']}")
             print(f"  Следующий шаг: {row['next_step']}")
             print(f"  Проверено: {row['checked_date']} | источник: {row['source_url']}")
-            if "openradar" in row["platform"].casefold():
+            if row["verification_status"] != "unverified" or "openradar" in row["platform"].casefold():
                 verified_at = row["last_verified_at"] or "ещё не проверялся"
                 print(f"  Актуальность OpenRadar: {row['verification_status']} | {verified_at}")
                 if row["verification_note"]:
