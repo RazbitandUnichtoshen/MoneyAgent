@@ -21,6 +21,35 @@ class ExperimentJournalTests(unittest.TestCase):
         self.assertEqual(row["hypothesis"], "Проверить спрос")
         self.assertEqual(row["status"], "proposed")
 
+    def test_experiment_outcomes_adjust_linked_opportunity_score(self):
+        item = {
+            "name": "Монтаж коротких видео", "summary": "Услуга для авторов",
+            "demand": 4, "competition": 4, "time_to_revenue": 4,
+            "cost": 5, "risk": 4, "score": 85, "confidence": 2,
+            "evidence_count": 3, "next_test": "Проверить спрос",
+        }
+        self.store.save_opportunity(item)
+        opportunity_id = self.store.opportunities()[0]["id"]
+        first = self.store.add_experiment("Тест предложения", "Сделать демонстрационный пример", opportunity_id)
+        second = self.store.add_experiment("Проверить альтернативный сегмент", opportunity_id=opportunity_id)
+        self.store.update_experiment(first, status="won", result="Получен оплаченный заказ")
+        rows = self.store.opportunities()
+        self.assertEqual(rows[0]["score"], 85)
+        self.assertEqual(rows[0]["effective_score"], 90)
+        self.assertEqual(rows[0]["experiment_wins"], 1)
+        self.assertEqual(rows[0]["experiment_losses"], 0)
+
+        self.store.update_experiment(second, status="lost", result="Нет отклика после теста")
+        rows = self.store.opportunities()
+        self.assertEqual(rows[0]["effective_score"], 85)
+        self.assertEqual(rows[0]["experiment_count"], 2)
+        listed = self.store.experiments()
+        self.assertEqual(listed[0]["opportunity_name"], "Монтаж коротких видео")
+
+    def test_experiment_rejects_unknown_opportunity(self):
+        with self.assertRaises(ValueError):
+            self.store.add_experiment("Тест без направления", opportunity_id=999)
+
     def test_update_result_and_lesson(self):
         experiment_id = self.store.add_experiment("Гипотеза")
         self.store.update_experiment(experiment_id, status="running", result="Есть ответы", lesson="Есть интерес")
@@ -168,6 +197,32 @@ class StoreMigrationTests(unittest.TestCase):
         self.assertEqual(row["status"], "pending")
         self.assertEqual(row["origin"], "manual")
         self.assertEqual(row["attempts"], 0)
+
+    def test_migrates_existing_experiment_table(self):
+        import sqlite3
+
+        with sqlite3.connect(self.db_path) as db:
+            db.execute("""
+                CREATE TABLE experiments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    hypothesis TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'proposed',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    result TEXT NOT NULL DEFAULT '', lesson TEXT NOT NULL DEFAULT ''
+                )
+            """)
+            db.execute(
+                "INSERT INTO experiments(hypothesis,created_at,updated_at) VALUES(?,?,?)",
+                ("Старая гипотеза", "2026-01-01", "2026-01-01"),
+            )
+        store = Store(self.db_path)
+        store.initialize()
+        with store.connect() as db:
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(experiments)")}
+            row = db.execute("SELECT * FROM experiments WHERE id=1").fetchone()
+        self.assertIn("opportunity_id", columns)
+        self.assertEqual(row["hypothesis"], "Старая гипотеза")
+        self.assertIsNone(row["opportunity_id"])
 
     def test_initialize_is_safe_to_run_more_than_once(self):
         store = Store(self.db_path)
