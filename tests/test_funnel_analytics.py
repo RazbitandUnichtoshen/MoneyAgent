@@ -45,7 +45,7 @@ class FunnelAnalyticsTests(unittest.TestCase):
         self.assertEqual(data["reached_stages"]["sent_manually"], 2)
         self.assertEqual(data["conversion_rates"]["reply_from_sent"]["percent"], 50.0)
         self.assertEqual(data["conversion_rates"]["won_from_sent"]["percent"], 50.0)
-        self.assertIsNone(data["conversion_rates"]["paid_from_won"]["percent"])
+        self.assertEqual(data["conversion_rates"]["paid_from_won"]["percent"], 0.0)
 
     def test_real_payment_link_counts_as_paid_and_sums_by_currency(self):
         url = "https://example.com/a"
@@ -82,7 +82,7 @@ class FunnelAnalyticsTests(unittest.TestCase):
         ])
         report = render_funnel_analytics(build_funnel_analytics(self.db))
         self.assertIn("Конверсии по истории этапов", report)
-        self.assertIn("не является прогнозом", report)
+        self.assertIn("не делай выводов о вероятности успеха", report)
         self.assertIn("1", report)
 
 
