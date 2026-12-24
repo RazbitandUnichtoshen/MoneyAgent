@@ -51,8 +51,13 @@ def main() -> None:
         if not all(passed for _, passed, _ in checks):
             raise SystemExit(1)
     elif args.command == "status":
-        pending, done = store.counts()
-        print(f"Pending: {pending} | Completed: {done}")
+        counts = store.status_counts()
+        print(
+            f"Pending: {counts.get('pending', 0)} | "
+            f"Processing: {counts.get('processing', 0)} | "
+            f"Completed: {counts.get('done', 0)} | "
+            f"Errors: {counts.get('error', 0)}"
+        )
         for row in store.recent(10):
             print(f"#{row['id']} [{row['status']}] {row['title']}")
     elif args.command == "experiment":
