@@ -159,12 +159,19 @@ class Desktop:
                         "Bypass", "-File", str(script)], cwd=ROOT, stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                         bufsize=1, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    def stop_if_timed_out():
+                        if process.poll() is None:
+                            process.kill()
+                    timer = threading.Timer(3600, stop_if_timed_out)
+                    timer.daemon = True
+                    timer.start()
                     for line in process.stdout:
                         output_parts.append(line)
                         log.write(line)
                         log.flush()
                         self.root.after(0, lambda value=line: self.append(value))
                     code = process.wait()
+                    timer.cancel()
                     if code:
                         output_parts.append(f"\\nУстановка завершилась с кодом {code}.\\n")
                     output = "".join(output_parts)
