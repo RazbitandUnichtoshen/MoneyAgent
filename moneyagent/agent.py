@@ -12,7 +12,7 @@ from .product_review import validate_listing_draft
 from .buyer_signals import validate_buyer_signal
 from .proposals import validate_proposal, render_proposal
 from .portfolio_samples import validate_portfolio_sample, build_portfolio_sample
-from .freehire import FreeHireClient, render_report as render_freehire_report
+from .source_registry import SourceManager
 
 
 SYSTEM = """Ты — MoneyAgent. Твой характер: голодный до результата охотник за возможностями.
@@ -150,6 +150,7 @@ class MoneyAgent:
         self.root = root
         self.llm = Ollama(config.ollama_url, config.model, config.timeout)
         self.researcher = PublicResearch()
+        self.source_manager = SourceManager(root, store, config)
 
     @staticmethod
     def _normalize(value: str) -> str:
@@ -247,22 +248,19 @@ class MoneyAgent:
             print(f"Автопланирование не удалось: {type(exc).__name__}: {exc}")
             return 0
 
-    def refresh_freehire(self):
-        if not getattr(self.config, "freehire_auto_refresh", False):
-            return
-        try:
-            jobs = FreeHireClient(timeout=getattr(self.config, "timeout", 12)).search(limit=20)
-            report_dir = self.root / "reports"
-            report_dir.mkdir(exist_ok=True)
-            report_path = report_dir / "FREEHIRE_REMOTE_JOBS.md"
-            report_path.write_text(render_freehire_report(jobs), encoding="utf-8")
-            print(f"FreeHire: обновлена лента, вакансий/контрактов: {len(jobs)}")
-        except Exception as exc:
-            # A public feed outage must never block the local task queue.
-            print(f"FreeHire: обновление не удалось ({type(exc).__name__}); продолжаю работу.")
+    def refresh_sources(self):
+        updates = self.source_manager.refresh()
+        # A first snapshot is seeded as already seen. Later runs enqueue only genuinely new gigs.
+        for item in updates.get("openradar", {}).get("new_items", []):
+            self.store.add_task(
+                f"Проверить новый заказ OpenRadar: {item['title']}",
+                origin="source",
+                source_item_url=item["url"],
+            )
+        return updates
 
     def run_once(self):
-        self.refresh_freehire()
+        source_updates = self.refresh_sources()
         recovered = self.store.recover_stale_tasks()
         if recovered:
             print(f"Возвращено в очередь после прерывания: {recovered}")
@@ -302,10 +300,20 @@ class MoneyAgent:
                         # Feed URLs may contain private tokens: never include them in logs or reports.
                         research_status += f"; RSS/Atom: ошибка {type(feed_error).__name__}"
 
+                if task.get("origin") == "source" and task.get("source_item_url"):
+                    source_item = self.store.source_item("openradar", task["source_item_url"])
+                    if source_item:
+                        if source_item["url"] not in {source.get("url") for source in sources}:
+                            sources.append(source_item)
+                        research_status += "; добавлен новый заказ OpenRadar"
+
                 source_text = ""
                 source_section = ""
                 for index, source in enumerate(sources, 1):
-                    source_kind = "RSS/Atom-запись" if source.get("source_type") == "rss" else "веб-страница"
+                    source_kind = {
+                        "rss": "RSS/Atom-запись",
+                        "openradar_gig": "публичный заказ OpenRadar",
+                    }.get(source.get("source_type"), "веб-страница")
                     published = source.get("published") or "не указана"
                     source_text += (
                         f"\n[Источник {index} — {source_kind}] {source['title']}\n"
