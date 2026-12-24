@@ -285,7 +285,7 @@ class Store:
             """, (
                 item["name"], item["url"], item["availability"], item["registration"],
                 item["fees"], item["payout_threshold"], item["payout_timing"],
-                item["restrictions"], "\\n".join(item["source_urls"]),
+                item["restrictions"], "\n".join(item["source_urls"]),
                 item["checked_date"], now,
             ))
 
