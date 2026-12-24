@@ -235,7 +235,7 @@ class HimalayasClient:
         return jobs
 
 
-def render_report(jobs: list[dict]) -> str:
+def render_report(jobs: list[dict], rejected: list[dict] | None = None) -> str:
     lines = [
         "# Удалённые контрактные вакансии Himalayas",
         "",
@@ -268,4 +268,19 @@ def render_report(jobs: list[dict]) -> str:
             job["excerpt"] or job["description"][:2500] or "Описание отсутствует.",
             "",
         ])
+    if rejected:
+        lines.extend(["---", "", "## Исключены при проверке актуальности", ""])
+        for item in rejected:
+            lines.extend([
+                f"- {item.get('title', 'Без названия')} — {item.get('status', 'unknown')}: "
+                f"{item.get('note', 'Не подтверждено')}",
+                f"  {item.get('url', '')}",
+            ])
+        lines.append("")
+    lines.extend([
+        "Проверка выполняется через документированный endpoint Himalayas: "
+        "200 — открыта, 410 — закрыта, 404 — не найдена. "
+        "При ошибке API вакансия исключается из списка до следующей проверки.",
+        "",
+    ])
     return "\n".join(lines)
