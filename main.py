@@ -1,0 +1,75 @@
+from __future__ import annotations
+import argparse
+from pathlib import Path
+from moneyagent.agent import MoneyAgent
+from moneyagent.config import load_config
+from moneyagent.doctor import run_checks
+from moneyagent.store import Store
+
+ROOT = Path(__file__).resolve().parent
+STATUSES = ("proposed", "approved", "running", "won", "lost", "abandoned")
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="MoneyAgent — local research assistant")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("init", help="initialize local state")
+    add = sub.add_parser("add", help="add a task")
+    add.add_argument("task")
+    sub.add_parser("run", help="plan and process pending tasks")
+    sub.add_parser("discover", help="generate research tasks without processing them")
+    sub.add_parser("status", help="show current status")
+    sub.add_parser("doctor", help="check Python, Ollama, model and database")
+    exp = sub.add_parser("experiment", help="track an earning experiment")
+    exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
+    exp_add = exp_sub.add_parser("add")
+    exp_add.add_argument("hypothesis")
+    exp_add.add_argument("--plan", default="")
+    exp_sub.add_parser("list")
+    exp_update = exp_sub.add_parser("update")
+    exp_update.add_argument("id", type=int)
+    exp_update.add_argument("--status", choices=STATUSES)
+    exp_update.add_argument("--result")
+    exp_update.add_argument("--lesson")
+    args = parser.parse_args()
+    cfg = load_config(ROOT)
+    store = Store(cfg.db_path)
+    store.initialize()
+    agent = MoneyAgent(cfg, store, ROOT)
+    if args.command == "init":
+        print(f"Initialized: {cfg.db_path}")
+    elif args.command == "add":
+        print(f"Added task #{store.add_task(args.task)}")
+    elif args.command == "run":
+        agent.run_once()
+    elif args.command == "discover":
+        agent.plan_tasks(force=True)
+    elif args.command == "doctor":
+        checks = run_checks(cfg, ROOT)
+        for name, passed, detail in checks:
+            label = "OK" if passed else "FAIL"
+            print(f"[{label}] {name}: {detail}")
+        if not all(passed for _, passed, _ in checks):
+            raise SystemExit(1)
+    elif args.command == "status":
+        pending, done = store.counts()
+        print(f"Pending: {pending} | Completed: {done}")
+        for row in store.recent(10):
+            print(f"#{row['id']} [{row['status']}] {row['title']}")
+    elif args.command == "experiment":
+        if args.experiment_command == "add":
+            print(f"Эксперимент #{store.add_experiment(args.hypothesis, args.plan)} записан.")
+        elif args.experiment_command == "list":
+            rows = store.experiments()
+            if not rows:
+                print("Экспериментов пока нет.")
+            for row in rows:
+                print(f"#{row['id']} [{row['status']}] {row['hypothesis']}")
+                if row["plan"]: print(f"  План: {row['plan']}")
+                if row["result"]: print(f"  Результат: {row['result']}")
+                if row["lesson"]: print(f"  Вывод: {row['lesson']}")
+        elif args.experiment_command == "update":
+            store.update_experiment(args.id, args.status, args.result, args.lesson)
+            print(f"Эксперимент #{args.id} обновлён.")
+
+if __name__ == "__main__":
+    main()
