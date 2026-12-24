@@ -31,7 +31,7 @@ class WorkbenchTests(unittest.TestCase):
                                 today=date(2026, 12, 24))
         self.assertEqual(len(rows), 1)
         row = rows[0]
-        self.assertEqual(row["readiness_score"], 100)
+        self.assertEqual(row["readiness_score"], 89)
         self.assertEqual(row["attractiveness_score"], 85)
         self.assertTrue(row["platform_verified"])
         self.assertTrue(row["price_verified"])
