@@ -8,6 +8,7 @@ from moneyagent.store import Store
 from moneyagent.workbench import build_workbench, render_workbench
 from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
 from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
+from moneyagent.payout_analytics import calculate_payout, record_payment, payment_rows, payment_summary
 
 ROOT = Path(__file__).resolve().parent
 STATUSES = ("proposed", "approved", "running", "won", "lost", "abandoned")
@@ -37,6 +38,24 @@ def main() -> None:
     funnel_update.add_argument("--note", default="")
     funnel_history_cmd = funnel_sub.add_parser("history", help="show stage history for one lead")
     funnel_history_cmd.add_argument("url")
+    payout_cmd = sub.add_parser("payout", help="estimate platform payouts and track actual received payments")
+    payout_sub = payout_cmd.add_subparsers(dest="payout_command", required=True)
+    estimate = payout_sub.add_parser("estimate", help="calculate net payout using verified/manual fee and threshold")
+    estimate.add_argument("--platform", required=True)
+    estimate.add_argument("--gross", type=float, required=True)
+    estimate.add_argument("--fee-percent", type=float, required=True)
+    estimate.add_argument("--threshold", type=float, required=True)
+    estimate.add_argument("--currency", required=True)
+    record = payout_sub.add_parser("record", help="record an actual payment received")
+    record.add_argument("--platform", required=True)
+    record.add_argument("--gross", type=float, required=True)
+    record.add_argument("--fee", type=float, required=True)
+    record.add_argument("--currency", required=True)
+    record.add_argument("--url", default="")
+    record.add_argument("--note", default="")
+    record.add_argument("--date", default="")
+    payout_sub.add_parser("list", help="list recorded actual payments")
+    payout_sub.add_parser("summary", help="summarize actual payments by platform and currency")
     source_cmd = sub.add_parser("sources", help="show source status or refresh all public feeds")
     source_cmd.add_argument("--refresh", action="store_true", help="refresh all enabled feeds now")
     remote = sub.add_parser("remote-jobs", help="search public FreeHire remote freelance/contract vacancies")
@@ -173,6 +192,39 @@ def main() -> None:
                 print(f"{event['created_at']} | {LABELS[event['stage']]}")
                 if event["note"]:
                     print(f"  {event['note']}")
+    elif args.command == "payout":
+        if args.payout_command == "estimate":
+            result = calculate_payout(args.gross, args.fee_percent, args.threshold)
+            print(f"{args.platform} | расчётная сумма: {result['gross']:.2f} {args.currency.upper()}")
+            print(f"Комиссия ({args.fee_percent:g}%): {result['fee']:.2f} {args.currency.upper()}")
+            print(f"После комиссии: {result['net']:.2f} {args.currency.upper()}")
+            print(f"Минимум вывода: {result['threshold']:.2f} {args.currency.upper()}")
+            if result["withdrawable"]:
+                print("Порог достигнут; фактическая доступность вывода зависит от правил площадки.")
+            else:
+                print(f"До порога не хватает: {result['shortfall']:.2f} {args.currency.upper()}")
+            print("Расчёт использует введённые значения, а не автоматически подтверждённые условия площадки.")
+        elif args.payout_command == "record":
+            payment_id = record_payment(cfg.db_path, args.platform, args.gross, args.fee,
+                                        args.currency, args.url, args.note, args.date)
+            print(f"Фактическая выплата #{payment_id} записана; чистая сумма: {args.gross-args.fee:.2f} {args.currency.upper()}.")
+        elif args.payout_command == "list":
+            rows = payment_rows(cfg.db_path)
+            if not rows:
+                print("Фактических выплат пока не записано.")
+            for row in rows:
+                print(f"#{row['id']} | {row['paid_at']} | {row['platform']} | "
+                      f"{row['gross']:.2f} - {row['fee']:.2f} = {row['net']:.2f} {row['currency']}")
+                if row["source_url"]:
+                    print(f"  {row['source_url']}")
+        elif args.payout_command == "summary":
+            rows = payment_summary(cfg.db_path)
+            if not rows:
+                print("Данных для сравнения пока нет — запиши фактические выплаты.")
+            for row in rows:
+                print(f"{row['platform']} | {row['currency']} | выплат: {row['payments']} | "
+                      f"грязными: {row['gross']:.2f} | комиссии: {row['fees']:.2f} | "
+                      f"чистыми: {row['net']:.2f} | средняя чистая: {row['average_net']:.2f}")
     elif args.command == "sources":
         if args.refresh:
             agent.refresh_sources(force=True)
