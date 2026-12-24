@@ -293,6 +293,7 @@ class MoneyAgent:
                 opportunity = None
                 action_package = None
                 saved_platforms = []
+                saved_buyer_signals = []
                 try:
                     payload = raw_result.replace("```json", "").replace("```", "").strip()
                     parsed = json.loads(payload)
@@ -313,6 +314,17 @@ class MoneyAgent:
                                         action_package["listing"] = validate_listing_draft(
                                             package["listing"], {source["url"] for source in sources}
                                         )
+                        raw_signals = parsed.get("buyer_signals", [])
+                        if isinstance(raw_signals, list):
+                            for raw_signal in raw_signals[:10]:
+                                try:
+                                    signal = validate_buyer_signal(
+                                        raw_signal, {source["url"] for source in sources}
+                                    )
+                                    self.store.save_buyer_signal(signal, source_task_id=task["id"])
+                                    saved_buyer_signals.append(signal)
+                                except (ValueError, TypeError) as signal_error:
+                                    print(f"Сигнал покупателя пропущен: {signal_error}")
                         raw_platforms = parsed.get("platforms", [])
                         if isinstance(raw_platforms, list):
                             for raw_platform in raw_platforms[:8]:
@@ -345,6 +357,16 @@ class MoneyAgent:
                        f"{opportunity['evidence_count']}.\n\n"
                        f"Следующий бесплатный тест: {opportunity['next_test']}\n\n"
                        if opportunity else "")
+                    + ("## Публичные запросы покупателей\n\n" + "".join(
+                        f"- **{s['title']}** ({s['platform']}) — {s['buyer_need']}\n"
+                        f"  Статус: {s['status']}; бюджет: {s['budget']}; срок: {s['deadline']}; "
+                        f"намерение: {s['buyer_intent_score']}/5; соответствие: {s['fit_score']}/5; "
+                        f"уверенность: {s['confidence']}/3.\n"
+                        f"  Почему это покупатель: {s['rationale']}\n"
+                        f"  Следующий шаг: {s['next_step']}\n"
+                        f"  Источник: {s['source_url']}\n"
+                        for s in saved_buyer_signals
+                    ) + "\n" if saved_buyer_signals else "")
                     + ("## Подходящие площадки\n\n" + "".join(
                         f"- **{p['name']}** — {p['availability']}; комиссии: {p['fees']}; "
                         f"вывод: {p['payout_threshold']}; сроки: {p['payout_timing']}; "
