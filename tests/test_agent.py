@@ -154,6 +154,37 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(len(reports), 1)
         self.assertIn("79/100", reports[0].read_text(encoding="utf-8"))
 
+    def test_run_saves_action_package_as_local_draft(self):
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return []
+
+        package = {
+            "type": "offer",
+            "title": "Предложение услуги",
+            "platform": "Площадка для фриланса",
+            "audience": "Малый бизнес",
+            "draft": "Помогаю оформить карточки товаров. Пример работы и условия обсуждаются отдельно.",
+            "owner_steps": "Проверить правила площадки и вручную решить, публиковать ли предложение.",
+            "risks": "Проверить спрос, комиссии и доступность площадки в своей стране.",
+        }
+        self.agent.llm = FakeLLM(json.dumps({
+            "report": "Найдена предварительная возможность.",
+            "opportunity": None,
+            "action_package": package,
+        }, ensure_ascii=False))
+        self.agent.researcher = FakeResearch()
+        self.store.add_task("Подготовить предложение услуги для малого бизнеса")
+        self.agent.run_once()
+
+        drafts = list((self.root / "reports" / "drafts").glob("*.md"))
+        self.assertEqual(len(drafts), 1)
+        draft = drafts[0].read_text(encoding="utf-8")
+        self.assertIn(package["draft"], draft)
+        self.assertIn(package["owner_steps"], draft)
+        reports = list((self.root / "reports").glob("*.md"))
+        self.assertTrue(any("Подготовленный материал" in p.read_text(encoding="utf-8") for p in reports))
+
     def test_daily_limit_is_respected(self):
         for index in range(4):
             self.store.add_task("Автоматическая задача номер " + str(index), origin="auto")
