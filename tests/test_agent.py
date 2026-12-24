@@ -55,6 +55,8 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("не застревай на одной нише", PLANNER_SYSTEM)
         self.assertIn("официальные комиссии", PLANNER_SYSTEM)
         self.assertIn("правила вывода денег", PLANNER_SYSTEM)
+        self.assertIn("живые публичные запросы покупателей", PLANNER_SYSTEM)
+        self.assertIn("Не связывайся с авторами", PLANNER_SYSTEM)
 
     def test_planner_adds_bounded_research_tasks(self):
         self.agent.llm = FakeLLM(json.dumps([
