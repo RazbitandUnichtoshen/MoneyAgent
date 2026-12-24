@@ -47,6 +47,9 @@ class Store:
                     key TEXT PRIMARY KEY, value TEXT NOT NULL
                 );
             """)
+            experiment_columns = {row["name"] for row in db.execute("PRAGMA table_info(experiments)")}
+            if "opportunity_id" not in experiment_columns:
+                db.execute("ALTER TABLE experiments ADD COLUMN opportunity_id INTEGER")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}
             if "origin" not in columns:
                 db.execute("ALTER TABLE tasks ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'")
@@ -166,16 +169,29 @@ class Store:
                 (key, value),
             )
 
-    def add_experiment(self, hypothesis: str, plan: str = "") -> int:
+    def add_experiment(self, hypothesis: str, plan: str = "", opportunity_id=None) -> int:
+        hypothesis = hypothesis.strip()
+        if not hypothesis:
+            raise ValueError("Гипотеза эксперимента не может быть пустой.")
         now = self.now()
         with self.connect() as db:
-            cur = db.execute("INSERT INTO experiments(hypothesis,plan,created_at,updated_at) VALUES(?,?,?,?)",
-                             (hypothesis.strip(), plan.strip(), now, now))
+            if opportunity_id is not None:
+                exists = db.execute("SELECT 1 FROM opportunities WHERE id=?", (opportunity_id,)).fetchone()
+                if not exists:
+                    raise ValueError(f"Направление #{opportunity_id} не найдено.")
+            cur = db.execute(
+                "INSERT INTO experiments(hypothesis,plan,opportunity_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+                (hypothesis, plan.strip(), opportunity_id, now, now),
+            )
             return int(cur.lastrowid)
 
     def experiments(self, limit: int = 30):
         with self.connect() as db:
-            return db.execute("SELECT * FROM experiments ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return db.execute("""
+                SELECT e.*, o.name AS opportunity_name
+                FROM experiments e LEFT JOIN opportunities o ON o.id=e.opportunity_id
+                ORDER BY e.id DESC LIMIT ?
+            """, (limit,)).fetchall()
 
     def update_experiment(self, experiment_id: int, status=None, result=None, lesson=None):
         allowed = {"proposed", "approved", "running", "won", "lost", "abandoned"}
@@ -221,8 +237,22 @@ class Store:
     def opportunities(self, limit: int = 20):
         with self.connect() as db:
             return db.execute("""
-                SELECT * FROM opportunities
-                ORDER BY score DESC, confidence DESC, evidence_count DESC, updated_at DESC
+                SELECT o.*,
+                    SUM(CASE WHEN e.status='won' THEN 1 ELSE 0 END) AS experiment_wins,
+                    SUM(CASE WHEN e.status='lost' THEN 1 ELSE 0 END) AS experiment_losses,
+                    SUM(CASE WHEN e.status IN ('won','lost') THEN 1 ELSE 0 END) AS experiment_count,
+                    MAX(-15, MIN(15,
+                        5 * (SUM(CASE WHEN e.status='won' THEN 1 ELSE 0 END)
+                           - SUM(CASE WHEN e.status='lost' THEN 1 ELSE 0 END))
+                    )) AS experiment_adjustment,
+                    MAX(0, MIN(100, o.score + MAX(-15, MIN(15,
+                        5 * (SUM(CASE WHEN e.status='won' THEN 1 ELSE 0 END)
+                           - SUM(CASE WHEN e.status='lost' THEN 1 ELSE 0 END))
+                    )))) AS effective_score
+                FROM opportunities o
+                LEFT JOIN experiments e ON e.opportunity_id=o.id
+                GROUP BY o.id
+                ORDER BY effective_score DESC, o.confidence DESC, o.evidence_count DESC, o.updated_at DESC
                 LIMIT ?
             """, (limit,)).fetchall()
 
