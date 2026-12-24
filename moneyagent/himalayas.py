@@ -47,7 +47,9 @@ def _clean_html(value: str) -> str:
 
 
 def _poland_timezone_eligible(restrictions) -> bool:
-    if not isinstance(restrictions, list) or not restrictions:
+    if not isinstance(restrictions, list):
+        return False
+    if not restrictions:
         return True
     for value in restrictions:
         if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -80,7 +82,9 @@ def normalize_job(item: dict) -> dict:
     if employment not in {"Contractor", "Temporary"}:
         raise ValueError("Вакансия не относится к Contractor/Temporary.")
     restrictions = item.get("locationRestrictions")
-    if isinstance(restrictions, list) and restrictions and not any(
+    if not isinstance(restrictions, list):
+        raise ValueError("У вакансии некорректны ограничения по стране.")
+    if restrictions and not any(
         str(value).strip().lower() in {"pl", "poland", "polska"} for value in restrictions
     ):
         raise ValueError("Вакансия недоступна кандидатам из Польши.")
