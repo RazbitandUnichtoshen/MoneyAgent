@@ -31,11 +31,16 @@ def load_profile(path: Path) -> dict[str, Any]:
     return profile
 
 
-def save_profile(path: Path, updates: dict[str, Any]) -> dict[str, Any]:
+def save_profile(path: Path, updates: dict[str, Any], clear_fields: tuple[str, ...] | list[str] = ()) -> dict[str, Any]:
     profile = load_profile(path)
     for key, value in updates.items():
         if value is not None:
             profile[key] = value
+    allowed_clear_fields = {"age_18_plus", "hours_per_week", "local_years"}
+    for key in clear_fields:
+        if key not in allowed_clear_fields:
+            raise ValueError(f"Cannot clear profile field: {key}")
+        profile[key] = None
     profile["country"] = str(profile.get("country") or "").strip()
     if profile.get("hours_per_week") is not None and not 0 <= float(profile["hours_per_week"]) <= 168:
         raise ValueError("hours_per_week must be between 0 and 168")
