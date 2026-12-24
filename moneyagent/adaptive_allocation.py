@@ -129,7 +129,7 @@ def build_platform_allocation(db_path, candidate_platforms=()) -> dict:
             "platform": item["platform"],
             "leads": len(item["leads"]), "sent": sent,
             "replied": len(item["replied"]), "won": len(item["won"]),
-            "paid": len(item["paid"]), "payments": item["payments"],
+            "paid": len(item["paid"]), "lost": len(item["lost"]), "payments": item["payments"],
             "priority_score": priority,
             "evidence_strength": "low" if sent < 5 else "growing" if sent < 10 else "usable",
             "net_by_currency": dict(sorted(item["net_by_currency"].items())),
@@ -164,12 +164,12 @@ def build_platform_allocation(db_path, candidate_platforms=()) -> dict:
 
 def render_platform_allocation(data: dict) -> str:
     lines = ["# Распределение исследовательских усилий MoneyAgent", "",
-             "| Площадка | Доля усилий | Приоритет | Лиды | Отклики | Ответы | Заказы | Оплачено |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Площадка | Доля усилий | Приоритет | Лиды | Отклики | Ответы | Заказы | Оплачено | Потеряно |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for row in data["platforms"]:
         lines.append(
             f"| {row['platform']} | {row['recommended_share']:.1f}% | {row['priority_score']}/100 "
-            f"| {row['leads']} | {row['sent']} | {row['replied']} | {row['won']} | {row['paid']} |"
+            f"| {row['leads']} | {row['sent']} | {row['replied']} | {row['won']} | {row['paid']} | {row['lost']} |"
         )
         if row["net_by_currency"]:
             amounts = ", ".join(f"{currency} {amount:.2f}" for currency, amount in row["net_by_currency"].items())
@@ -178,6 +178,6 @@ def render_platform_allocation(data: dict) -> str:
     if not data["platforms"]:
         lines.append("\nПока нет платформ с историей или кандидатов.")
     if data["exploration_share"]:
-        lines.append(f"| Новые площадки (исследование) | {data['exploration_share']:.1f}% | — | — | — | — | — | — |")
+        lines.append(f"| Новые площадки (исследование) | {data['exploration_share']:.1f}% | — | — | — | — | — | — | — |")
     lines.extend(["", f"> {data['note']}", ""])
     return "\n".join(lines)
