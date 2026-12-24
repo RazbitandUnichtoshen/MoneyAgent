@@ -84,6 +84,31 @@ class ExperimentJournalTests(unittest.TestCase):
         self.assertEqual(updated["score"], 70)
         self.assertEqual(updated["summary"], "Обновлённое описание")
 
+    def test_buyer_signals_are_saved_updated_and_ranked(self):
+        first = {
+            "source_url": "https://example.com/job/1",
+            "title": "Open paid design request", "platform": "Example",
+            "buyer_need": "A buyer needs a product page design.",
+            "signal_type": "job_post", "budget": "Unknown", "deadline": "Unknown",
+            "posted_date": "2026-12-24", "status": "open",
+            "buyer_intent_score": 5, "fit_score": 4, "confidence": 2,
+            "rationale": "Specific buyer request.", "next_step": "Check terms.",
+        }
+        second = dict(first)
+        second["source_url"] = "https://example.com/job/2"
+        second["title"] = "Closed translation request"
+        second["status"] = "closed"
+        second["buyer_intent_score"] = 2
+        self.store.save_buyer_signal(second, source_task_id=2)
+        self.store.save_buyer_signal(first, source_task_id=1)
+        first["budget"] = "100 EUR"
+        self.store.save_buyer_signal(first, source_task_id=3)
+        rows = self.store.buyer_signals()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["source_url"], first["source_url"])
+        self.assertEqual(rows[0]["budget"], "100 EUR")
+        self.assertEqual(rows[0]["source_task_id"], 3)
+
     def test_auto_task_tracking_and_state(self):
         self.store.add_task("Проверить нишу", origin="auto")
         self.assertEqual(self.store.auto_tasks_today(), 1)
