@@ -47,6 +47,39 @@ class SourceManagerTests(unittest.TestCase):
         self.assertTrue(rows["openradar"]["last_success_at"])
         self.assertEqual(rows["openradar"]["items_last_run"], 1)
 
+    def test_himalayas_report_contains_only_live_verified_jobs(self):
+        open_job = {
+            "id": "example-company/open-role",
+            "url": "https://himalayas.app/companies/example-company/jobs/open-role",
+            "title": "Open Contractor",
+        }
+        closed_job = {
+            "id": "example-company/closed-role",
+            "url": "https://himalayas.app/companies/example-company/jobs/closed-role",
+            "title": "Closed Contractor",
+        }
+        fresh = dict(open_job, title="Fresh verified Contractor")
+        with patch("moneyagent.source_registry.OpenRadarClient") as radar, \
+             patch("moneyagent.source_registry.HimalayasClient") as himalayas, \
+             patch("moneyagent.source_registry.FreeHireClient") as freehire, \
+             patch("moneyagent.source_registry.render_himalayas_report") as render, \
+             patch("moneyagent.source_registry.render_openradar_report", return_value="# radar"), \
+             patch("moneyagent.source_registry.render_freehire_report", return_value="# freehire"):
+            radar.return_value.search_gigs.return_value = []
+            himalayas.return_value.search_contracts.return_value = [open_job, closed_job]
+            himalayas.return_value.verify_job.side_effect = [
+                {"status": "open", "job": fresh, "note": "Open"},
+                {"status": "closed", "job": None, "note": "Closed"},
+            ]
+            freehire.return_value.search.return_value = []
+            manager = SourceManager(self.root, self.store, self.config)
+            result = manager.refresh()
+        self.assertEqual(result["himalayas"]["items"], [fresh])
+        self.assertEqual(result["himalayas"]["rejected"][0]["status"], "closed")
+        rendered_jobs, = render.call_args.args[:1]
+        self.assertEqual(rendered_jobs, [fresh])
+        self.assertEqual(render.call_args.kwargs["rejected"][0]["title"], "Closed Contractor")
+
     def test_one_source_failure_does_not_stop_other_sources(self):
         with patch("moneyagent.source_registry.OpenRadarClient") as radar, \
              patch("moneyagent.source_registry.HimalayasClient") as himalayas, \
