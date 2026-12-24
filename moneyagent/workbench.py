@@ -59,24 +59,25 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
         actions = []
         if signal.get("status") == "closed":
             actions.append("Заказ закрыт: не откликаться, оставить только для истории.")
-        elif signal.get("status") != "open":
-            actions.append("Открыть исходное объявление и вручную подтвердить, что заказ ещё открыт.")
-        if age is None:
-            actions.append("Уточнить дату публикации и актуальность объявления.")
-        elif age > 30:
-            actions.append(f"Повторно проверить актуальность: объявлению примерно {age} дн.")
-        if not proposal:
-            actions.append("Подготовить персональный черновик предложения.")
-        if not sample:
-            actions.append("Подготовить небольшой демонстрационный образец под задачу.")
-        if not platform_verified:
-            actions.append("Проверить официальные комиссии, доступность, регистрацию и вывод денег на площадке.")
-        if proposal and not price_verified:
-            actions.append("Определить цену только после проверки сопоставимых ставок; не угадывать.")
-        if proposal and not fee_verified:
-            actions.append("Уточнить комиссию площадки по официальному источнику.")
-        if signal.get("status") == "open":
-            actions.append("Вручную перечитать требования, проверить сроки и решить, подавать ли отклик.")
+        else:
+            if signal.get("status") != "open":
+                actions.append("Открыть исходное объявление и вручную подтвердить, что заказ ещё открыт.")
+            if age is None:
+                actions.append("Уточнить дату публикации и актуальность объявления.")
+            elif age > 30:
+                actions.append(f"Повторно проверить актуальность: объявлению примерно {age} дн.")
+            if not proposal:
+                actions.append("Подготовить персональный черновик предложения.")
+            if not sample:
+                actions.append("Подготовить небольшой демонстрационный образец под задачу.")
+            if not platform_verified:
+                actions.append("Проверить официальные комиссии, доступность, регистрацию и вывод денег на площадке.")
+            if proposal and not price_verified:
+                actions.append("Определить цену только после проверки сопоставимых ставок; не угадывать.")
+            if proposal and not fee_verified:
+                actions.append("Уточнить комиссию площадки по официальному источнику.")
+            if signal.get("status") == "open":
+                actions.append("Вручную перечитать требования, проверить сроки и решить, подавать ли отклик.")
         rows.append({
             "signal": signal, "proposal": proposal, "sample": sample,
             "platform_info": platform, "platform_verified": platform_verified,
