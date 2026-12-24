@@ -12,9 +12,13 @@ class FakeLLM:
     def __init__(self, answer):
         self.answer = answer
         self.calls = 0
+        self.last_system = ""
+        self.last_prompt = ""
 
     def ask(self, system, prompt):
         self.calls += 1
+        self.last_system = system
+        self.last_prompt = prompt
         return self.answer
 
 
@@ -51,6 +55,38 @@ class PlannerTests(unittest.TestCase):
         rows = self.store.pending(10)
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["origin"], "auto")
+
+    def test_planner_uses_real_experiment_outcomes_to_choose_followups(self):
+        item = {
+            "name": "Монтаж коротких видео", "summary": "Монтаж для авторов",
+            "demand": 4, "competition": 3, "time_to_revenue": 4,
+            "cost": 5, "risk": 4, "score": 79, "confidence": 2,
+            "evidence_count": 2, "next_test": "Проверить спрос у игровых авторов",
+        }
+        self.store.save_opportunity(item)
+        opportunity_id = self.store.opportunities()[0]["id"]
+        won = self.store.add_experiment(
+            "Проверить спрос у игровых авторов", "Сопоставить открытые предложения",
+            opportunity_id=opportunity_id,
+        )
+        lost = self.store.add_experiment(
+            "Проверить спрос у музыкальных авторов", "Сравнить публичные площадки",
+            opportunity_id=opportunity_id,
+        )
+        self.store.update_experiment(won, status="won", result="Есть подтверждённый оплаченный спрос")
+        self.store.update_experiment(lost, status="lost", result="В выбранном сегменте предложений нет")
+
+        self.agent.llm = FakeLLM(json.dumps([
+            "Изучить повторяемость спроса на монтаж коротких видео у игровых авторов",
+        ], ensure_ascii=False))
+        self.assertEqual(self.agent.plan_tasks(force=True), 1)
+        prompt = self.agent.llm.last_prompt
+        self.assertIn("Монтаж коротких видео", prompt)
+        self.assertIn("1 успешных, 1 неудачных", prompt)
+        self.assertIn("Есть подтверждённый оплаченный спрос", prompt)
+        self.assertIn("В выбранном сегменте предложений нет", prompt)
+        self.assertIn("непроверенный сегмент", prompt)
+        self.assertIn("Один успешный эксперимент не доказывает устойчивый спрос", self.agent.llm.last_system)
 
     def test_planner_cooldown_prevents_repeat(self):
         self.agent.llm = FakeLLM('["Изучить востребованные цифровые услуги в малом бизнесе"]')
