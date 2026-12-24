@@ -14,14 +14,20 @@ if (Test-Path $LogPath) {
     }
 }
 
-$PythonCommand = Get-Command py -ErrorAction SilentlyContinue
-if ($PythonCommand) {
-    $PythonExe = $PythonCommand.Source
-    $PythonArgs = @("-3", $MainScript, "run")
-} else {
-    $PythonCommand = Get-Command python -ErrorAction Stop
-    $PythonExe = $PythonCommand.Source
+$VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+if (Test-Path $VenvPython) {
+    $PythonExe = $VenvPython
     $PythonArgs = @($MainScript, "run")
+} else {
+    $PythonCommand = Get-Command py -ErrorAction SilentlyContinue
+    if ($PythonCommand) {
+        $PythonExe = $PythonCommand.Source
+        $PythonArgs = @("-3", $MainScript, "run")
+    } else {
+        $PythonCommand = Get-Command python -ErrorAction Stop
+        $PythonExe = $PythonCommand.Source
+        $PythonArgs = @($MainScript, "run")
+    }
 }
 
 Add-Content -Path $LogPath -Value ("===== START " + (Get-Date -Format o) + " =====")
