@@ -56,13 +56,37 @@ RSS-ссылки могут содержать персональный токе
 - Полезная возможность: публичный API вакансий с фильтрами по удалённой работе, типу занятости, странам, навыкам, свежести публикации и признакам «живой» вакансии.
 - Условия API отличаются от лицензии кода: без ключа разрешено личное некоммерческое использование; продукт, показывающий или хранящий эти объявления для других, требует платного API-плана. Платный план не подключать.
 - Важные детали API: фильтры применяются через /jobs/search, а не /jobs; нужно проверять meta.ignored_params и meta.ignored_values. Для поиска подработки потенциально подходят employment_type=freelance,contract и work_mode=remote. Обычная выдача содержит только краткое описание; apply_url — отслеживаемый редирект, а публичная карточка находится по /jobs/{public_slug}.
-- Решение: кандидат на отдельный read-only адаптер для личного локального поиска. До внедрения проверить актуальные условия API, свежесть, географические ограничения и качество именно freelance/contract результатов. Не смешивать штатные вакансии с заказами от конкретных покупателей.
+- Решение: реализован личный read-only адаптер moneyagent/freehire.py и команда remote-jobs; отчёт reports/FREEHIRE_REMOTE_JOBS.md. Автоматическое обновление включено в почасовой цикл. Не смешивать штатные вакансии с заказами от конкретных покупателей.
 
-### MikhailSagalaev/openradar — кандидат на проверку
+### MikhailSagalaev/openradar — API verified and integrated
 
-- Поиск обнаружил описание открытой базы вакансий и freelance-заказов из нескольких площадок, RSS и публичных Telegram-каналов; упоминается глобальная RSS-лента https://openradar.fun/feed.rss.
-- Внешние каталоги указывают AGPL-3.0, но репозиторий и лицензию не удалось независимо прочитать через подключённый GitHub-доступ в этой проверке.
-- Решение: пока не интегрировать и не копировать код. Сначала подтвердить официальный репозиторий, лицензию, правила использования общей ленты, структуру записей и доступность исходных ссылок. Возможный источник заказов — высокий приоритет исследования.
+- Repository: https://github.com/MikhailSagalaev/openradar
+- Official API docs: https://openradar.fun/docs
+- OpenAPI schema: https://openradar.fun/openapi.json
+- The official API schema states code license AGPL-3.0 and research-data license CC BY 4.0. MoneyAgent does not copy OpenRadar code; it calls the documented public read-only API.
+- Guest API is free and keyless. Guest data is delayed (about 12 hours) and excludes contact details.
+- GET /api/leads supports type=gig, workplace=remote, min_score, sort, exclude_flags and limit.
+- Listing fields include id, type, title, canonicalUrl/url, text, budget, currency, publishedAt, isRemote/workplaceType, skills, score, verdict and sourceRef.
+- MoneyAgent implementation: moneyagent/openradar.py; report reports/OPENRADAR_GIGS.md. It accepts only gig records confirmed remote, filters low-quality flags and requires a public listing URL.
+- First successful snapshot is seeded as already seen; only later unseen listings create source tasks. No contact extraction or auto-application.
+- Data is kept local; attribution is included in reports. Do not republish or resell the feed.
+
+### Himalayas Remote Jobs API — verified and integrated
+
+- Official docs: https://himalayas.app/api
+- API terms: https://himalayas.app/terms
+- Public JSON API is free and works without sign-up or key. Search supports country, employment type, sort and page.
+- Terms allow use on sites/apps operated by the API user, require a visible Himalayas source link, and prohibit passing the listings to third-party job boards/aggregators. MoneyAgent stores reports locally and does not export the data.
+- MoneyAgent uses country=PL, employment_type=Contractor,Temporary, sort=recent, max 20. Search is cached for about an hour or more; source interval is two hours.
+- Implementation: moneyagent/himalayas.py; report reports/HIMALAYAS_CONTRACTS.md.
+- These are contract/temporary vacancies, not buyer-initiated one-off gigs. They remain separate from buyer_signals and workbench.
+- The API includes locationRestrictions, timezoneRestrictions, salary fields, expiryDate and applicationLink. Availability and current status still need manual verification before applying.
+
+### Remotive — deliberately not integrated
+
+- Public API documentation: https://remotive.com/remote-jobs/api
+- The API page asks downstream users to link back to Remotive and says listings are delayed by 24 hours; it also restricts submissions to third-party job boards/aggregators. Remotive's terms separately prohibit automated extraction without written permission and redistribution of listings.
+- Decision: do not add an automated adapter. Prefer public APIs whose documented terms clearly permit the intended local workflow.
 
 ### bountx-labs/F-Lancer
 
