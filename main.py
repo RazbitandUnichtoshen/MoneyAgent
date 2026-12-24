@@ -5,6 +5,7 @@ from moneyagent.agent import MoneyAgent
 from moneyagent.config import load_config
 from moneyagent.doctor import run_checks
 from moneyagent.store import Store
+from moneyagent.workbench import build_workbench, render_workbench
 
 ROOT = Path(__file__).resolve().parent
 STATUSES = ("proposed", "approved", "running", "won", "lost", "abandoned")
@@ -23,6 +24,7 @@ def main() -> None:
     sub.add_parser("signals", help="show public buyer requests and paid project leads")
     sub.add_parser("proposals", help="show prepared local proposal drafts and economics")
     sub.add_parser("portfolio", help="show generated demonstration portfolio samples")
+    sub.add_parser("workbench", help="show prioritized buyer leads and remaining manual steps")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -111,6 +113,26 @@ def main() -> None:
             print(f"  Заказ: {row['signal_url']}")
             print(f"  Черновик предложения: {row['proposal_title']}")
             print("  Демонстрационный материал, не реальная клиентская работа; не опубликован.")
+    elif args.command == "workbench":
+        rows = build_workbench(
+            store.buyer_signals(limit=500),
+            store.proposals(limit=500),
+            store.portfolio_samples(limit=500),
+            store.platforms(limit=500),
+        )
+        report_dir = ROOT / "reports"
+        report_dir.mkdir(exist_ok=True)
+        report_path = report_dir / "WORKBENCH.md"
+        report_path.write_text(render_workbench(rows), encoding="utf-8")
+        if not rows:
+            print("Публичных запросов пока нет. Сначала найди заказы командой run.")
+        for row in rows[:10]:
+            signal = row["signal"]
+            print(f"[{row['readiness_score']:>3}/100] [{signal['status']}] {signal['title']}")
+            print(f"  {signal['platform']} | {signal['source_url']}")
+            if row["actions"]:
+                print(f"  Следующее действие: {row['actions'][0]}")
+        print(f"Полный список: {report_path}")
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
