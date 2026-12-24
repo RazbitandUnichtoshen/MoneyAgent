@@ -9,7 +9,7 @@ QUERIES = (
     "site:adwadatasolutions.com/contribute/poland open paid task Poland",
     "site:utest.com/projects Poland paid testing project recruiting",
 )
-ALLOWED = {"adwadatasolutions.com", "www.adwadatasolutions.com", "utest.com", "www.utest.com", "oneforma.com", "www.oneforma.com", "freelancer.ypai.ai", "jobs.lever.co"}
+SEARCH_RESULT_HOSTS = {"adwadatasolutions.com", "www.adwadatasolutions.com", "utest.com", "www.utest.com"}
 
 def normalize_candidate(item: dict, checked_at: str | None = None) -> dict | None:
     title = str(item.get("title") or "").strip()[:300]
@@ -17,7 +17,7 @@ def normalize_candidate(item: dict, checked_at: str | None = None) -> dict | Non
     snippet = str(item.get("snippet") or "").strip()[:1200]
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or host not in ALLOWED or not title or not url:
+    if parsed.scheme != "https" or host not in SEARCH_RESULT_HOSTS or not title or not url:
         return None
     if host.endswith("adwadatasolutions.com"):
         platform, region, kind = "Adwa", "Poland", "AI data collection / microtask"
