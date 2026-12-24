@@ -236,18 +236,27 @@ class Desktop:
             try:
                 if not country.get().strip():
                     raise ValueError("Укажи страну проживания.")
+                age_value = {"Не указано": None, "Да": True, "Нет": False}[age.get()]
                 updates = {
                     "country": country.get().strip(),
                     "english_level": english.get(),
-                    "age_18_plus": {"Не указано": None, "Да": True, "Нет": False}[age.get()],
                     "smartphone": smartphone.get(),
                     "computer": computer.get(),
                     "hours_per_week": float(hours.get()) if hours.get().strip() else None,
                     "local_years": float(local_years.get()) if local_years.get().strip() else None,
                     "payout_methods": [key for key, variable in payout_vars.items() if variable.get()],
                 }
-                saved = save_profile(path, updates)
-                self.append("\\nПрофиль сохранён локально. По нему будут фильтроваться новые задания.\\n")
+                if age_value is not None:
+                    updates["age_18_plus"] = age_value
+                clear_fields = []
+                if age_value is None:
+                    clear_fields.append("age_18_plus")
+                if not hours.get().strip():
+                    clear_fields.append("hours_per_week")
+                if not local_years.get().strip():
+                    clear_fields.append("local_years")
+                save_profile(path, updates, clear_fields=clear_fields)
+                self.append("\\nProfile saved locally. New task matching will use these details.\\n")
                 window.destroy()
             except (ValueError, OSError) as exc:
                 messagebox.showerror("Проверь данные", str(exc), parent=window)
