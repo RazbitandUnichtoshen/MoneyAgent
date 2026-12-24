@@ -248,8 +248,8 @@ class MoneyAgent:
             print(f"Автопланирование не удалось: {type(exc).__name__}: {exc}")
             return 0
 
-    def refresh_sources(self):
-        updates = self.source_manager.refresh()
+    def refresh_sources(self, force: bool = False):
+        updates = self.source_manager.refresh(force=force)
         # A first snapshot is seeded as already seen. Later runs enqueue only genuinely new gigs.
         for item in updates.get("openradar", {}).get("new_items", []):
             self.store.add_task(
