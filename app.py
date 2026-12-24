@@ -7,7 +7,8 @@ import threading
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import messagebox
+from tkinter import messagebox, ttk
+from moneyagent.suitability import load_profile, save_profile
 
 FROZEN = bool(getattr(sys, "frozen", False))
 ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
@@ -53,6 +54,7 @@ class Desktop:
         row = tk.Frame(root, bg="#17191f")
         row.pack(fill="x", padx=22, pady=10)
         self.button(row, "Почасовой запуск", self.hourly).pack(side="left", padx=(0, 8))
+        self.button(row, "Профиль", self.profile).pack(side="left", padx=(0, 8))
         self.button(row, "Отчёты", lambda: self.open(ROOT / "reports")).pack(side="left", padx=(0, 8))
         self.button(row, "Папка приложения", lambda: self.open(ROOT)).pack(side="left", padx=(0, 8))
         self.button(row, "Журнал", lambda: self.open(RUN_LOG)).pack(side="left")
@@ -183,6 +185,78 @@ class Desktop:
 
     def doctor(self):
         self.background(("doctor",), "Проверка Python, Ollama, модели и базы")
+
+    def profile(self):
+        path = ROOT / "data" / "user_profile.json"
+        profile = load_profile(path)
+        window = tk.Toplevel(self.root)
+        window.title("Профиль MoneyAgent")
+        window.geometry("520x590")
+        window.resizable(False, False)
+        window.transient(self.root)
+        window.grab_set()
+
+        country = tk.StringVar(value=str(profile.get("country") or ""))
+        english = tk.StringVar(value=str(profile.get("english_level") or "unknown"))
+        age_value = profile.get("age_18_plus")
+        age = tk.StringVar(value="Не указано" if age_value is None else ("Да" if age_value else "Нет"))
+        hours = tk.StringVar(value="" if profile.get("hours_per_week") is None else str(profile["hours_per_week"]))
+        local_years = tk.StringVar(value="" if profile.get("local_years") is None else str(profile["local_years"]))
+        smartphone = tk.BooleanVar(value=bool(profile.get("smartphone")))
+        computer = tk.BooleanVar(value=bool(profile.get("computer")))
+
+        frame = ttk.Frame(window, padding=18)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="Данные нужны для фильтрации заданий и вакансий.").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 12))
+        ttk.Label(frame, text="Страна проживания").grid(row=1, column=0, sticky="w", pady=5)
+        ttk.Entry(frame, textvariable=country, width=30).grid(row=1, column=1, sticky="ew", pady=5)
+        ttk.Label(frame, text="Уровень английского").grid(row=2, column=0, sticky="w", pady=5)
+        ttk.Combobox(frame, textvariable=english, values=("unknown", "none", "basic", "intermediate", "advanced", "native"), state="readonly", width=27).grid(row=2, column=1, sticky="ew", pady=5)
+        ttk.Label(frame, text="Возраст 18+").grid(row=3, column=0, sticky="w", pady=5)
+        ttk.Combobox(frame, textvariable=age, values=("Не указано", "Да", "Нет"), state="readonly", width=27).grid(row=3, column=1, sticky="ew", pady=5)
+        ttk.Checkbutton(frame, text="Есть смартфон", variable=smartphone).grid(row=4, column=0, sticky="w", pady=5)
+        ttk.Checkbutton(frame, text="Есть компьютер", variable=computer).grid(row=4, column=1, sticky="w", pady=5)
+        ttk.Label(frame, text="Свободных часов в неделю").grid(row=5, column=0, sticky="w", pady=5)
+        ttk.Entry(frame, textvariable=hours, width=30).grid(row=5, column=1, sticky="ew", pady=5)
+        ttk.Label(frame, text="Лет проживания/знакомства с местностью").grid(row=6, column=0, sticky="w", pady=5)
+        ttk.Entry(frame, textvariable=local_years, width=30).grid(row=6, column=1, sticky="ew", pady=5)
+        ttk.Label(frame, text="Доступные способы выплат").grid(row=7, column=0, columnspan=2, sticky="w", pady=(14, 4))
+
+        payout_vars = {}
+        current_methods = set(profile.get("payout_methods") or [])
+        methods = (("paypal", "PayPal"), ("wise", "Wise"), ("payoneer", "Payoneer"),
+                   ("bank", "Банковский перевод"), ("sepa", "SEPA"), ("usdc", "USDC"))
+        for index, (key, label) in enumerate(methods):
+            variable = tk.BooleanVar(value=key in current_methods)
+            payout_vars[key] = variable
+            ttk.Checkbutton(frame, text=label, variable=variable).grid(
+                row=8 + index // 3, column=index % 3, sticky="w", pady=4)
+
+        def save():
+            try:
+                if not country.get().strip():
+                    raise ValueError("Укажи страну проживания.")
+                updates = {
+                    "country": country.get().strip(),
+                    "english_level": english.get(),
+                    "age_18_plus": {"Не указано": None, "Да": True, "Нет": False}[age.get()],
+                    "smartphone": smartphone.get(),
+                    "computer": computer.get(),
+                    "hours_per_week": float(hours.get()) if hours.get().strip() else None,
+                    "local_years": float(local_years.get()) if local_years.get().strip() else None,
+                    "payout_methods": [key for key, variable in payout_vars.items() if variable.get()],
+                }
+                saved = save_profile(path, updates)
+                self.append("\\nПрофиль сохранён локально. По нему будут фильтроваться новые задания.\\n")
+                window.destroy()
+            except (ValueError, OSError) as exc:
+                messagebox.showerror("Проверь данные", str(exc), parent=window)
+
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=11, column=0, columnspan=3, sticky="e", pady=(18, 0))
+        ttk.Button(buttons, text="Сохранить", command=save).pack(side="left", padx=5)
+        ttk.Button(buttons, text="Закрыть", command=window.destroy).pack(side="left", padx=5)
+        frame.columnconfigure(1, weight=1)
 
     def hourly(self):
         script = ROOT / "scripts" / "install_hourly_task.ps1"
