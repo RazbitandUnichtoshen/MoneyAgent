@@ -41,6 +41,8 @@ def load_config(root: Path) -> Config:
             item.strip() for item in os.getenv("BUYER_RSS_FEEDS", "").split(";")
             if item.strip()
         )[:5],
-        freehire_auto_refresh=os.getenv("FREEHIRE_AUTO_REFRESH", "true").strip().lower()
-        in {"1", "true", "yes", "on"},
+        freehire_auto_refresh=(
+            os.getenv("FREEHIRE_AUTO_REFRESH", "true").strip().lower()
+            in {"1", "true", "yes", "on"}
+        ),
     )
