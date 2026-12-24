@@ -88,6 +88,11 @@ def main() -> None:
             print(f"  Почему подходит: {row['rationale']}")
             print(f"  Следующий шаг: {row['next_step']}")
             print(f"  Проверено: {row['checked_date']} | источник: {row['source_url']}")
+            if "openradar" in row["platform"].casefold():
+                verified_at = row["last_verified_at"] or "ещё не проверялся"
+                print(f"  Актуальность OpenRadar: {row['verification_status']} | {verified_at}")
+                if row["verification_note"]:
+                    print(f"  Результат проверки: {row['verification_note']}")
     elif args.command == "proposals":
         rows = store.proposals()
         if not rows:
