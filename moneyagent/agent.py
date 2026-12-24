@@ -289,10 +289,12 @@ class MoneyAgent:
                 source_text = ""
                 source_section = ""
                 for index, source in enumerate(sources, 1):
+                    source_kind = "RSS/Atom-запись" if source.get("source_type") == "rss" else "веб-страница"
+                    published = source.get("published") or "не указана"
                     source_text += (
-                        f"\n[Источник {index}] {source['title']}\n"
-                        f"URL: {source['url']}\nОписание: {source['snippet']}\n"
-                        f"Текст страницы: {source['text']}\n"
+                        f"\n[Источник {index} — {source_kind}] {source['title']}\n"
+                        f"URL объявления: {source['url']}\nДата в источнике: {published}\n"
+                        f"Описание: {source['snippet']}\nТекст источника: {source['text']}\n"
                     )
                     source_section += f"{index}. [{source['title']}]({source['url']})\n"
 
