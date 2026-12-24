@@ -80,6 +80,12 @@ class Desktop:
         self.output.insert("end", text[-16000:])
         self.output.see("end")
 
+    def append(self, text):
+        self.output.insert("end", text)
+        self.output.see("end")
+        if int(self.output.index("end-1c").split(".")[0]) > 500:
+            self.output.delete("1.0", "200.0")
+
     def log(self, text):
         LOGS.mkdir(exist_ok=True)
         with (LOGS / "desktop.log").open("a", encoding="utf-8") as f:
@@ -145,14 +151,24 @@ class Desktop:
         self.status.set("Устанавливаю Ollama и загружаю модель…")
         def work():
             try:
-                result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy",
-                    "Bypass", "-File", str(script)], cwd=ROOT, capture_output=True,
-                    text=True, encoding="utf-8", errors="replace", timeout=3600,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                output = (result.stdout or "") + (result.stderr or "")
-                if result.returncode:
-                    output += f"\nУстановка завершилась с кодом {result.returncode}."
-                self.root.after(0, lambda value=output, ok=(result.returncode == 0): self.done("Установка Ollama", value, ok))
+                LOGS.mkdir(exist_ok=True)
+                output_parts = []
+                with (LOGS / "ollama-install.log").open("a", encoding="utf-8") as log:
+                    log.write(f"\\n===== INSTALL START {datetime.now().astimezone().isoformat()} =====\\n")
+                    process = subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy",
+                        "Bypass", "-File", str(script)], cwd=ROOT, stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                        bufsize=1, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    for line in process.stdout:
+                        output_parts.append(line)
+                        log.write(line)
+                        log.flush()
+                        self.root.after(0, lambda value=line: self.append(value))
+                    code = process.wait()
+                    if code:
+                        output_parts.append(f"\\nУстановка завершилась с кодом {code}.\\n")
+                    output = "".join(output_parts)
+                    self.root.after(0, lambda value=output, ok=(code == 0): self.done("Установка Ollama", value, ok))
             except Exception as exc:
                 message = str(exc)
                 self.root.after(0, lambda value=message: self.done("Установка Ollama", "Ошибка: " + value, False))
