@@ -26,6 +26,8 @@ def main() -> None:
     sub.add_parser("proposals", help="show prepared local proposal drafts and economics")
     sub.add_parser("portfolio", help="show generated demonstration portfolio samples")
     sub.add_parser("workbench", help="show prioritized buyer leads and remaining manual steps")
+    source_cmd = sub.add_parser("sources", help="show source status or refresh all public feeds")
+    source_cmd.add_argument("--refresh", action="store_true", help="refresh all enabled feeds now")
     remote = sub.add_parser("remote-jobs", help="search public FreeHire remote freelance/contract vacancies")
     remote.add_argument("--limit", type=int, default=20, help="maximum number of results (1–30)")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
@@ -136,6 +138,21 @@ def main() -> None:
             if row["actions"]:
                 print(f"  Следующее действие: {row['actions'][0]}")
         print(f"Полный список: {report_path}")
+    elif args.command == "sources":
+        if args.refresh:
+            agent.refresh_sources(force=True)
+        rows = store.source_registry()
+        if not rows:
+            print("Реестр источников ещё не создан. Запусти run.")
+        for row in rows:
+            enabled = "включён" if row["enabled"] else "выключен"
+            interval = row["min_interval_seconds"] // 60
+            last = row["last_success_at"] or "ещё не обновлялся"
+            print(f"{row['name']} [{enabled}] | {row['kind']} | интервал {interval} мин")
+            print(f"  Последний успех: {last} | записей: {row['items_last_run']}")
+            if row["last_error"]:
+                print(f"  Последняя ошибка: {row['last_error']}")
+        print("Отчёты: reports/OPENRADAR_GIGS.md, reports/HIMALAYAS_CONTRACTS.md, reports/FREEHIRE_REMOTE_JOBS.md")
     elif args.command == "remote-jobs":
         try:
             rows = FreeHireClient(timeout=cfg.timeout).search(limit=args.limit)
