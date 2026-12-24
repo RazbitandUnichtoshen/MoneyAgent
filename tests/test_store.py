@@ -318,38 +318,46 @@ class StoreMigrationTests(unittest.TestCase):
 
 
     def test_source_registry_tracks_independent_status_and_cooldown(self):
-        self.store.register_source("openradar", "buyer_gigs", 3600, True)
-        self.assertTrue(self.store.source_due("openradar"))
-        self.store.start_source_run("openradar")
-        self.store.finish_source_run("openradar", True, item_count=7)
-        row = next(item for item in self.store.source_registry() if item["name"] == "openradar")
+        store = Store(self.db_path)
+        store.initialize()
+        store.register_source("openradar", "buyer_gigs", 3600, True)
+        self.assertTrue(store.source_due("openradar"))
+        store.start_source_run("openradar")
+        store.finish_source_run("openradar", True, item_count=7)
+        row = next(item for item in store.source_registry() if item["name"] == "openradar")
         self.assertEqual(row["items_last_run"], 7)
         self.assertTrue(row["last_success_at"])
-        self.assertFalse(self.store.source_due("openradar"))
+        self.assertFalse(store.source_due("openradar"))
 
     def test_source_errors_are_recorded_without_blocking_other_sources(self):
-        self.store.register_source("openradar", "buyer_gigs", 3600, True)
-        self.store.register_source("himalayas", "contract_vacancies", 7200, True)
-        self.store.start_source_run("openradar")
-        self.store.finish_source_run("openradar", False, error="RuntimeError")
-        self.store.start_source_run("himalayas")
-        self.store.finish_source_run("himalayas", True, item_count=2)
-        rows = {item["name"]: item for item in self.store.source_registry()}
+        store = Store(self.db_path)
+        store.initialize()
+        store.register_source("openradar", "buyer_gigs", 3600, True)
+        store.register_source("himalayas", "contract_vacancies", 7200, True)
+        store.start_source_run("openradar")
+        store.finish_source_run("openradar", False, error="RuntimeError")
+        store.start_source_run("himalayas")
+        store.finish_source_run("himalayas", True, item_count=2)
+        rows = {item["name"]: item for item in store.source_registry()}
         self.assertEqual(rows["openradar"]["last_error"], "RuntimeError")
         self.assertEqual(rows["himalayas"]["items_last_run"], 2)
 
     def test_source_item_first_snapshot_is_seeded_then_new_items_are_returned(self):
+        store = Store(self.db_path)
+        store.initialize()
         first = {"id": "a", "url": "https://example.com/a", "title": "Old listing"}
         second = {"id": "b", "url": "https://example.com/b", "title": "New listing"}
-        self.assertEqual(self.store.remember_source_items("openradar", [first]), [])
-        self.assertEqual(self.store.source_item("openradar", first["url"])["title"], "Old listing")
-        fresh = self.store.remember_source_items("openradar", [first, second])
+        self.assertEqual(store.remember_source_items("openradar", [first]), [])
+        self.assertEqual(store.source_item("openradar", first["url"])["title"], "Old listing")
+        fresh = store.remember_source_items("openradar", [first, second])
         self.assertEqual([item["id"] for item in fresh], ["b"])
 
     def test_source_tasks_preserve_source_item_url(self):
+        store = Store(self.db_path)
+        store.initialize()
         url = "https://example.com/gig/1"
-        task_id = self.store.add_task("Проверить заказ", origin="source", source_item_url=url)
-        task = self.store.claim_pending(1)[0]
+        task_id = store.add_task("Проверить заказ", origin="source", source_item_url=url)
+        task = store.claim_pending(1)[0]
         self.assertEqual(task["id"], task_id)
         self.assertEqual(task["origin"], "source")
         self.assertEqual(task["source_item_url"], url)
