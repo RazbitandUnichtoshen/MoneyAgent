@@ -201,6 +201,26 @@ class ExperimentJournalTests(unittest.TestCase):
 
 
 
+    def test_buyer_signal_verification_updates_status_and_preserves_history(self):
+        signal = {
+            "source_url": "https://example.com/gig/1", "title": "Open order",
+            "platform": "OpenRadar", "buyer_need": "A buyer needs a script.",
+            "signal_type": "service_request", "budget": "Unknown", "deadline": "Unknown",
+            "posted_date": "2026-12-24", "status": "open", "buyer_intent_score": 5,
+            "fit_score": 5, "confidence": 2, "rationale": "Specific task.",
+            "next_step": "Verify source.",
+        }
+        self.store.save_buyer_signal(signal)
+        self.store.update_buyer_signal_verification(signal["source_url"], "closed", "Live gate failed")
+        row = self.store.buyer_signals()[0]
+        self.assertEqual(row["status"], "closed")
+        self.assertEqual(row["verification_status"], "closed")
+        self.assertEqual(row["verification_note"], "Live gate failed")
+        self.assertTrue(row["last_verified_at"])
+        signal["status"] = "open"
+        self.store.save_buyer_signal(signal)
+        self.assertEqual(self.store.buyer_signals()[0]["status"], "closed")
+
     def test_buyer_signals_are_ranked_by_freshness_and_priority(self):
         today = datetime.now(timezone.utc).date()
         common = {
@@ -278,6 +298,35 @@ class StoreMigrationTests(unittest.TestCase):
         self.assertEqual(row["status"], "pending")
         self.assertEqual(row["origin"], "manual")
         self.assertEqual(row["attempts"], 0)
+
+    def test_migrates_existing_buyer_signals_with_verification_columns(self):
+        import sqlite3
+        with sqlite3.connect(self.db_path) as db:
+            db.execute("""
+                CREATE TABLE buyer_signals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, source_url TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL, platform TEXT NOT NULL, buyer_need TEXT NOT NULL,
+                    signal_type TEXT NOT NULL, budget TEXT NOT NULL, deadline TEXT NOT NULL,
+                    posted_date TEXT NOT NULL, status TEXT NOT NULL,
+                    buyer_intent_score INTEGER NOT NULL, fit_score INTEGER NOT NULL,
+                    confidence INTEGER NOT NULL, rationale TEXT NOT NULL,
+                    next_step TEXT NOT NULL, source_task_id INTEGER,
+                    checked_date TEXT NOT NULL, updated_at TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                INSERT INTO buyer_signals VALUES(
+                    1,'https://example.com/old','Old order','Example','Need work',
+                    'job_post','Unknown','Unknown','2026-01-01','open',4,4,1,
+                    'Reason','Check',NULL,'2026-01-01','2026-01-01'
+                )
+            """)
+        store = Store(self.db_path)
+        store.initialize()
+        row = store.buyer_signals()[0]
+        self.assertEqual(row["title"], "Old order")
+        self.assertEqual(row["verification_status"], "unverified")
+        self.assertIsNone(row["last_verified_at"])
 
     def test_migrates_existing_experiment_table(self):
         import sqlite3
