@@ -23,6 +23,7 @@ class ProductFactoryTests(unittest.TestCase):
         self.assertTrue((folder / "README.md").exists())
         self.assertTrue((folder / "calendar.csv").exists())
         self.assertTrue((folder / "PRODUCT_INFO.md").exists())
+        self.assertTrue((folder / "QUALITY_REPORT.md").exists())
         self.assertIn("не публиковалось", (folder / "PRODUCT_INFO.md").read_text(encoding="utf-8"))
 
     def test_rejects_path_traversal_and_nested_paths(self):
