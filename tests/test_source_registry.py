@@ -66,6 +66,8 @@ class SourceManagerTests(unittest.TestCase):
 
     def test_disabled_source_is_registered_but_not_called(self):
         self.config.openradar_auto_refresh = False
+        self.config.himalayas_auto_refresh = False
+        self.config.freehire_auto_refresh = False
         with patch("moneyagent.source_registry.OpenRadarClient") as radar, \
              patch("moneyagent.source_registry.HimalayasClient") as himalayas, \
              patch("moneyagent.source_registry.FreeHireClient") as freehire:
