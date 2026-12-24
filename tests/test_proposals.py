@@ -28,6 +28,8 @@ class ProposalValidationTests(unittest.TestCase):
     def test_valid_proposal_calculates_net_after_known_fee(self):
         result = validate_proposal(self.item, self.known, self.fetched)
         self.assertEqual(result["estimated_net"], 108)
+        self.assertEqual(result["hourly_gross_min"], 24)
+        self.assertEqual(result["hourly_net_min"], 21.6)
         self.assertEqual(result["checked_date"], date.today().isoformat())
         self.assertIn("Черновик отклика", render_proposal(result))
 
@@ -53,6 +55,12 @@ class ProposalValidationTests(unittest.TestCase):
         item = dict(self.item, hours_min=8, hours_max=2)
         with self.assertRaises(ValueError):
             validate_proposal(item, self.known, self.fetched)
+
+    def test_rejects_non_finite_economic_inputs(self):
+        for key in ("hours_min", "price_amount", "platform_fee_percent"):
+            item = dict(self.item, **{key: float("nan")})
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_proposal(item, self.known, self.fetched)
 
     def test_rejects_unverified_fee(self):
         item = dict(self.item, platform_fee_percent=120)
