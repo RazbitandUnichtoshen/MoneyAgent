@@ -52,6 +52,14 @@ def build_funnel_analytics(db_path) -> dict:
     payment_urls = {p["source_url"] for p in payments if p["source_url"]}
     linked_payments = [p for p in payments if p["source_url"]]
     linked_leads = len({p["source_url"] for p in linked_payments})
+    # A recorded real payment is authoritative evidence of the paid stage,
+    # even if the owner forgot to update the funnel manually.
+    for payment in linked_payments:
+        url = payment["source_url"]
+        reached["paid"].add(url)
+        stamp = _parse_time(payment["paid_at"])
+        if stamp is not None and (url, "paid") not in first_seen:
+            first_seen[(url, "paid")] = stamp
     current = {}
     for lead in leads:
         current[lead["stage"]] = current.get(lead["stage"], 0) + 1
