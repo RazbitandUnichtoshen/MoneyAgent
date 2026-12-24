@@ -6,6 +6,7 @@ from moneyagent.config import load_config
 from moneyagent.doctor import run_checks
 from moneyagent.store import Store
 from moneyagent.workbench import build_workbench, render_workbench
+from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
 
 ROOT = Path(__file__).resolve().parent
 STATUSES = ("proposed", "approved", "running", "won", "lost", "abandoned")
@@ -25,6 +26,8 @@ def main() -> None:
     sub.add_parser("proposals", help="show prepared local proposal drafts and economics")
     sub.add_parser("portfolio", help="show generated demonstration portfolio samples")
     sub.add_parser("workbench", help="show prioritized buyer leads and remaining manual steps")
+    remote = sub.add_parser("remote-jobs", help="search public FreeHire remote freelance/contract vacancies")
+    remote.add_argument("--limit", type=int, default=20, help="maximum number of results (1–30)")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -133,6 +136,21 @@ def main() -> None:
             if row["actions"]:
                 print(f"  Следующее действие: {row['actions'][0]}")
         print(f"Полный список: {report_path}")
+    elif args.command == "remote-jobs":
+        try:
+            rows = FreeHireClient(timeout=cfg.timeout).search(limit=args.limit)
+        except (RuntimeError, ValueError) as exc:
+            print(f"Не удалось получить выдачу FreeHire: {exc}")
+            raise SystemExit(1)
+        report_dir = ROOT / "reports"
+        report_dir.mkdir(exist_ok=True)
+        report_path = report_dir / "FREEHIRE_REMOTE_JOBS.md"
+        report_path.write_text(render_freehire_report(rows), encoding="utf-8")
+        print(f"FreeHire: найдено подходящих открытых вакансий/контрактов: {len(rows)}")
+        for job in rows[:10]:
+            print(f"- {job['title']} | {job['company']} | {', '.join(job['employment_type'])}")
+            print(f"  {job['url']}")
+        print(f"Полный отчёт: {report_path}")
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
