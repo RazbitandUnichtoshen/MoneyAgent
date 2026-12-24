@@ -47,6 +47,7 @@ class Desktop:
         self.button(row, "Запустить сейчас", self.start, True).pack(side="left", padx=(0, 8))
         self.button(row, "Остановить", self.stop).pack(side="left", padx=(0, 8))
         self.button(row, "Проверить систему", self.doctor).pack(side="left")
+        self.button(row, "Установить Ollama + модель", self.install_ollama).pack(side="left", padx=(8, 0))
 
         row = tk.Frame(root, bg="#17191f")
         row.pack(fill="x", padx=22, pady=10)
@@ -60,7 +61,7 @@ class Desktop:
         self.output = tk.Text(root, bg="#0f1116", fg="#d6dbe5", insertbackground="white",
                               relief="flat", font=("Consolas", 9), wrap="word")
         self.output.pack(fill="both", expand=True, padx=22, pady=(0, 10))
-        self.show("Готов к работе. Установи Ollama и модель, затем нажми «Проверить систему».")
+        self.show("Готов к работе. Нажми «Установить Ollama + модель», затем «Проверить систему».")
         tk.Label(root, text="Настройки, база, отчёты и журналы хранятся рядом с приложением.",
                  bg="#17191f", fg="#818999", font=("Segoe UI", 8)).pack(anchor="w", padx=22, pady=(0, 12))
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -128,6 +129,31 @@ class Desktop:
     def done(self, label, output):
         self.status.set(label + (" — готово" if not output.startswith("Ошибка:") else " — ошибка"))
         self.show(output or "Готово.")
+
+    def install_ollama(self):
+        script = ROOT / "scripts" / "install_ollama_and_model.ps1"
+        if not script.exists():
+            messagebox.showerror("Нет файла", f"Не найден установщик: {script}")
+            return
+        if not messagebox.askyesno("Установка Ollama",
+            "Скачать официальный установщик Ollama и модель qwen2.5:7b? "
+            "Потребуется интернет и несколько гигабайт свободного места."):
+            return
+        self.status.set("Устанавливаю Ollama и загружаю модель…")
+        def work():
+            try:
+                result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy",
+                    "Bypass", "-File", str(script)], cwd=ROOT, capture_output=True,
+                    text=True, encoding="utf-8", errors="replace", timeout=3600,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                output = (result.stdout or "") + (result.stderr or "")
+                if result.returncode:
+                    output += f"\\nУстановка завершилась с кодом {result.returncode}."
+                self.root.after(0, lambda value=output: self.done("Установка Ollama", value))
+            except Exception as exc:
+                message = str(exc)
+                self.root.after(0, lambda value=message: self.done("Установка Ollama", "Ошибка: " + value))
+        threading.Thread(target=work, daemon=True).start()
 
     def doctor(self):
         self.background(("doctor",), "Проверка Python, Ollama, модели и базы")
