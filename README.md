@@ -62,9 +62,10 @@ ollama pull qwen2.5:7b
 - `.\\.venv\\Scripts\\python.exe main.py run`
 - `.\\.venv\\Scripts\\python.exe main.py status`
 - `.\\.venv\\Scripts\\python.exe main.py doctor`
-- `.\\.venv\\Scripts\\python.exe main.py experiment add "гипотеза" --plan "план проверки"`
+- `.\\.venv\\Scripts\\python.exe main.py experiment add "гипотеза" --plan "план проверки" --opportunity ID` — привязать тест к направлению из рейтинга.
 - `.\\.venv\\Scripts\\python.exe main.py experiment list`
 - `.\\.venv\\Scripts\\python.exe main.py experiment update ID --status running --result "результат" --lesson "вывод"`
+- После проверки зафиксировать `--status won` или `--status lost`: успешный/неуспешный тест изменит рейтинг направления на 5 пунктов (суммарная поправка ограничена ±15).
 - `.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v`
 
 ## Почасовой запуск Windows
