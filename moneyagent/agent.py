@@ -10,6 +10,7 @@ from .platforms import validate_platform
 from .product_factory import build_product, validate_product_files
 from .product_review import validate_listing_draft
 from .buyer_signals import validate_buyer_signal
+from .proposals import validate_proposal, render_proposal
 
 
 SYSTEM = """Ты — MoneyAgent. Твой характер: голодный до результата охотник за возможностями.
@@ -46,7 +47,7 @@ SYSTEM = """Ты — MoneyAgent. Твой характер: голодный д�
     "owner_steps": "Что владельцу останется сделать вручную",
     "risks": "Ограничения и что нужно проверить"
   },
-  "buyer_signals": [
+  "proposals": [\n    {\n      "signal_url": "Точный URL сохранённого запроса покупателя",\n      "title": "Название персонализированного предложения",\n      "scope": "Точное понимание задачи и предлагаемого объёма",\n      "deliverables": ["Конкретный результат 1"],\n      "hours_min": 2,\n      "hours_max": 4,\n      "price_amount": null,\n      "currency": "EUR",\n      "pricing_basis": "Почему цена неизвестна или как она подтверждена сопоставимыми публичными источниками",\n      "platform_fee_percent": null,\n      "assumptions": "Что предполагается до уточнения",\n      "exclusions": "Что не входит в оценку",\n      "client_questions": ["Уточнить исходные материалы"],\n      "proposal_text": "Черновик отклика без выдуманного опыта и обещаний",\n      "confidence": 1,\n      "source_urls": []\n    }\n  ],\n  "buyer_signals": [
     {
       "title": "Краткое название публичного запроса",
       "platform": "Источник/площадка",
@@ -299,6 +300,7 @@ class MoneyAgent:
                 action_package = None
                 saved_platforms = []
                 saved_buyer_signals = []
+                saved_proposals = []
                 try:
                     payload = raw_result.replace("```json", "").replace("```", "").strip()
                     parsed = json.loads(payload)
@@ -330,6 +332,17 @@ class MoneyAgent:
                                     saved_buyer_signals.append(signal)
                                 except (ValueError, TypeError) as signal_error:
                                     print(f"Сигнал покупателя пропущен: {signal_error}")
+                        raw_proposals = parsed.get("proposals", [])
+                        if isinstance(raw_proposals, list):
+                            known_signal_urls = {row["source_url"] for row in self.store.buyer_signals(limit=500)}
+                            fetched_urls = {source["url"] for source in sources}
+                            for raw_proposal in raw_proposals[:10]:
+                                try:
+                                    proposal = validate_proposal(raw_proposal, known_signal_urls, fetched_urls)
+                                    self.store.save_proposal(proposal)
+                                    saved_proposals.append(proposal)
+                                except (ValueError, TypeError) as proposal_error:
+                                    print(f"Черновик предложения пропущен: {proposal_error}")
                         raw_platforms = parsed.get("platforms", [])
                         if isinstance(raw_platforms, list):
                             for raw_platform in raw_platforms[:8]:
@@ -372,6 +385,13 @@ class MoneyAgent:
                         f"  Источник: {s['source_url']}\n"
                         for s in saved_buyer_signals
                     ) + "\n" if saved_buyer_signals else "")
+                    + ("## Подготовленные предложения\\n\\n" + "".join(
+                        f"- **{p['title']}** — {p['hours_min']:g}–{p['hours_max']:g} ч.; "
+                        f"цена: {p['price_amount'] if p['price_amount'] is not None else 'не оценена'} "
+                        f"{p['currency']}; комиссия: {p['platform_fee_percent'] if p['platform_fee_percent'] is not None else 'неизвестна'}; "
+                        f"уверенность: {p['confidence']}/3.\\n"
+                        for p in saved_proposals
+                    ) + "\\n" if saved_proposals else "")
                     + ("## Подходящие площадки\n\n" + "".join(
                         f"- **{p['name']}** — {p['availability']}; комиссии: {p['fees']}; "
                         f"вывод: {p['payout_threshold']}; сроки: {p['payout_timing']}; "
@@ -414,6 +434,13 @@ class MoneyAgent:
                                 f"Карточка товара: {product['path']}/LISTING_DRAFT.md\n"
                                 f"Проверка качества: {product['path']}/QUALITY_REPORT.md\n"
                             )
+                if saved_proposals:
+                    proposal_dir = reports / "proposals"
+                    proposal_dir.mkdir(exist_ok=True)
+                    for index, proposal in enumerate(saved_proposals, start=1):
+                        safe_name = re.sub(r"[^a-zA-Zа-яА-Я0-9_-]+", "-", proposal["title"])[:45].strip("-") or "proposal"
+                        proposal_path = proposal_dir / f"{task['id']}-{stamp}-{index}-{safe_name}.md"
+                        proposal_path.write_text(render_proposal(proposal), encoding="utf-8")
                 self.store.finish(task["id"], str(report_path.relative_to(self.root)))
                 print(f"Готово: {report_path}")
             except Exception as exc:
