@@ -109,6 +109,22 @@ class ExperimentJournalTests(unittest.TestCase):
         self.assertEqual(rows[0]["budget"], "100 EUR")
         self.assertEqual(rows[0]["source_task_id"], 3)
 
+    def test_proposals_are_saved_and_updated_by_signal_url(self):
+        item = {
+            "signal_url": "https://example.com/job/55",
+            "title": "Initial proposal", "hours_min": 2.0, "hours_max": 4.0,
+            "price_amount": None, "currency": "EUR", "platform_fee_percent": None,
+            "estimated_net": None, "confidence": 1, "deliverables": ["Draft"],
+            "client_questions": [], "source_urls": [], "checked_date": "2026-12-24",
+        }
+        self.store.save_proposal(item)
+        item["title"] = "Updated proposal"
+        self.store.save_proposal(item)
+        rows = self.store.proposals()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["title"], "Updated proposal")
+        self.assertEqual(rows[0]["signal_url"], item["signal_url"])
+
     def test_auto_task_tracking_and_state(self):
         self.store.add_task("Проверить нишу", origin="auto")
         self.assertEqual(self.store.auto_tasks_today(), 1)
