@@ -72,6 +72,11 @@ class OpenRadarTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 normalize_gig(sample_gig(canonicalUrl="http://127.0.0.1/x"))
 
+    def test_rejects_low_quality_score_even_if_api_returns_it(self):
+        with patch("moneyagent.openradar._validate_public_url", side_effect=lambda url: url):
+            with self.assertRaises(ValueError):
+                normalize_gig(sample_gig(score=20))
+
     def test_search_uses_gig_remote_quality_filters_and_deduplicates(self):
         opener = FakeOpener([sample_gig(), sample_gig(), sample_gig(type="job")])
         with patch("moneyagent.openradar._validate_public_url", side_effect=lambda url: url):
