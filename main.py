@@ -9,6 +9,7 @@ from moneyagent.workbench import build_workbench, render_workbench
 from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
 from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
 from moneyagent.payout_analytics import calculate_payout, record_payment, payment_rows, payment_summary
+from moneyagent.quickwins import rank_routes, render_quickwins
 
 ROOT = Path(__file__).resolve().parent
 STATUSES = ("proposed", "approved", "running", "won", "lost", "abandoned")
@@ -28,6 +29,7 @@ def main() -> None:
     sub.add_parser("proposals", help="show prepared local proposal drafts and economics")
     sub.add_parser("portfolio", help="show generated demonstration portfolio samples")
     sub.add_parser("workbench", help="show prioritized buyer leads and remaining manual steps")
+    sub.add_parser("quickwins", help="rank evidence-backed routes to the first payment")
     funnel_cmd = sub.add_parser("funnel", help="track progress from finding a buyer to payment; local-only history")
     funnel_sub = funnel_cmd.add_subparsers(dest="funnel_command", required=True)
     funnel_sub.add_parser("list", help="sync known leads and show the earning funnel")
@@ -153,6 +155,19 @@ def main() -> None:
             print(f"  Заказ: {row['signal_url']}")
             print(f"  Черновик предложения: {row['proposal_title']}")
             print("  Демонстрационный материал, не реальная клиентская работа; не опубликован.")
+    elif args.command == "quickwins":
+        rows = rank_routes()
+        report_dir = ROOT / "reports"
+        report_dir.mkdir(exist_ok=True)
+        report_path = report_dir / "QUICK_WINS.md"
+        report_path.write_text(render_quickwins(), encoding="utf-8")
+        print("Короткие маршруты к первой выплате — предварительный рейтинг, не прогноз дохода.")
+        for index, row in enumerate(rows, 1):
+            print(f"{index}. [{row['score']}/100] {row['name']}")
+            print(f"   {row['summary']}")
+            print(f"   Выплаты: {row['payout']}")
+            print(f"   Проверить: {row['url']}")
+        print(f"Полный отчёт: {report_path}")
     elif args.command == "workbench":
         rows = build_workbench(
             store.buyer_signals(limit=500),
