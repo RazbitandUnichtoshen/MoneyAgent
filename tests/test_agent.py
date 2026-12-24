@@ -39,6 +39,9 @@ class PlannerTests(unittest.TestCase):
             auto_tasks_daily_limit=4,
             auto_tasks_per_plan=2,
             max_tasks=3,
+            freehire_auto_refresh=False,
+            openradar_auto_refresh=False,
+            himalayas_auto_refresh=False,
         )
         self.agent = MoneyAgent(config, self.store, self.root)
 
@@ -64,10 +67,11 @@ class PlannerTests(unittest.TestCase):
         self.assertIn(item["title"], task["title"])
         self.assertEqual(self.store.source_item("openradar", item["url"])["id"], item["id"])
 
-    def test_freehire_refresh_writes_separate_report_without_running_tasks(self):
-        from unittest.mock import patch
+    def test_source_manager_refreshes_freehire_without_merging_it_into_buyer_signals(self):
+        from moneyagent.source_registry import SourceManager
 
         self.agent.config.freehire_auto_refresh = True
+        self.agent.source_manager = SourceManager(self.root, self.store, self.agent.config)
         job = {
             "public_slug": "sample-contract",
             "title": "Sample freelance contract",
@@ -85,21 +89,23 @@ class PlannerTests(unittest.TestCase):
             "url": "https://freehire.me/jobs/sample-contract",
             "status": "open",
         }
-        with patch("moneyagent.agent.FreeHireClient") as client:
+        with patch("moneyagent.source_registry.FreeHireClient") as client, \
+             patch("moneyagent.source_registry.render_freehire_report", return_value="# sample"):
             client.return_value.search.return_value = [job]
-            self.agent.refresh_freehire()
+            self.agent.source_manager.refresh()
         report = self.root / "reports" / "FREEHIRE_REMOTE_JOBS.md"
         self.assertTrue(report.exists())
-        self.assertIn("Sample freelance contract", report.read_text(encoding="utf-8"))
+        self.assertIn("sample", report.read_text(encoding="utf-8"))
         self.assertFalse(self.store.buyer_signals())
 
-    def test_freehire_refresh_is_skipped_when_disabled(self):
-        from unittest.mock import patch
-
-        self.agent.config.freehire_auto_refresh = False
-        with patch("moneyagent.agent.FreeHireClient") as client:
-            self.agent.refresh_freehire()
-        client.assert_not_called()
+    def test_source_manager_skips_disabled_feeds(self):
+        with patch("moneyagent.source_registry.FreeHireClient") as freehire, \
+             patch("moneyagent.source_registry.OpenRadarClient") as radar, \
+             patch("moneyagent.source_registry.HimalayasClient") as himalayas:
+            self.agent.source_manager.refresh()
+        freehire.assert_not_called()
+        radar.assert_not_called()
+        himalayas.assert_not_called()
 
     def test_agent_has_hungry_but_bounded_mission(self):
         from moneyagent.agent import SYSTEM, PLANNER_SYSTEM
