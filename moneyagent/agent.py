@@ -574,7 +574,7 @@ class MoneyAgent:
                                                 package["listing"], {source["url"] for source in sources}
                                             )
                                             action_package["demand_evidence"] = validate_product_demand(
-                                                package.get("demand_signal_urls"), known_signals, minimum=2
+                                                package.get("demand_signal_urls"), eligible_signals, minimum=2
                                             )
                                         except (ValueError, TypeError) as product_error:
                                             action_package = None
