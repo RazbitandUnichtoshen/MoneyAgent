@@ -114,7 +114,9 @@ class ExperimentJournalTests(unittest.TestCase):
             "signal_url": "https://example.com/job/55",
             "title": "Initial proposal", "hours_min": 2.0, "hours_max": 4.0,
             "price_amount": None, "currency": "EUR", "platform_fee_percent": None,
-            "estimated_net": None, "confidence": 1, "deliverables": ["Draft"],
+            "estimated_net": None, "hourly_gross_min": None, "hourly_gross_max": None,
+            "hourly_net_min": None, "hourly_net_max": None,
+            "confidence": 1, "deliverables": ["Draft"],
             "client_questions": [], "source_urls": [], "checked_date": "2026-12-24",
         }
         self.store.save_proposal(item)
