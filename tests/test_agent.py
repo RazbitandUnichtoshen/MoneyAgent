@@ -322,6 +322,56 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("Публичные запросы покупателей", report)
         self.assertIn(signal["source_url"], report)
 
+    def test_run_prepares_local_proposal_for_saved_buyer_signal(self):
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return [
+                    {"title": "Public paid project", "url": "https://example.com/jobs/88",
+                     "snippet": "Looking for a product page designer",
+                     "text": "Buyer needs one product page redesign."},
+                    {"title": "Public price guide", "url": "https://example.com/prices",
+                     "snippet": "Public comparable price examples",
+                     "text": "Public pricing examples for product page design."},
+                ]
+
+        signal = {
+            "title": "Product page redesign", "platform": "Example jobs",
+            "buyer_need": "A buyer needs one product page redesigned.",
+            "signal_type": "job_post", "budget": "Not specified", "deadline": "Not specified",
+            "posted_date": "2026-12-24", "status": "open", "buyer_intent_score": 5,
+            "fit_score": 5, "confidence": 2, "rationale": "Specific deliverable requested.",
+            "next_step": "Check the project terms.", "source_url": "https://example.com/jobs/88",
+        }
+        proposal = {
+            "signal_url": signal["source_url"], "title": "Product page redesign offer",
+            "scope": "Redesign one product page using buyer-supplied assets.",
+            "deliverables": ["Desktop layout", "Mobile layout"],
+            "hours_min": 3, "hours_max": 5, "price_amount": 120, "currency": "EUR",
+            "pricing_basis": "Based on the fetched public comparable price guide.",
+            "platform_fee_percent": 10, "assumptions": "Buyer supplies text and images.",
+            "exclusions": "Copywriting and photography are excluded.",
+            "client_questions": ["Which shop platform is used?"],
+            "proposal_text": "I can prepare the requested layouts after reviewing your assets.",
+            "confidence": 2, "source_urls": ["https://example.com/prices"],
+        }
+        self.agent.llm = FakeLLM(json.dumps({
+            "report": "Найден заказ и подготовлен локальный черновик предложения.",
+            "opportunity": None, "action_package": None,
+            "buyer_signals": [signal], "proposals": [proposal],
+        }, ensure_ascii=False))
+        self.agent.researcher = FakeResearch()
+        self.store.add_task("Найти заказ и подготовить предложение по дизайну страницы")
+        self.agent.run_once()
+
+        rows = self.store.proposals()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["estimated_net"], 108)
+        proposal_files = list((self.root / "reports" / "proposals").glob("*.md"))
+        self.assertEqual(len(proposal_files), 1)
+        draft = proposal_files[0].read_text(encoding="utf-8")
+        self.assertIn("Черновик отклика", draft)
+        self.assertIn("Комиссия площадки: 10.00%", draft)
+
     def test_daily_limit_is_respected(self):
         for index in range(4):
             self.store.add_task("Автоматическая задача номер " + str(index), origin="auto")
