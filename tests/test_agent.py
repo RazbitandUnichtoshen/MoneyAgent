@@ -129,6 +129,34 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("Live gate failed", report)
         self.assertIn("Черновик предложения не создавался", report)
 
+    def test_active_openradar_source_task_uses_fresh_detail_text(self):
+        cached = {
+            "id": "radar-active-refresh", "url": "https://client.example/orders/refresh-1",
+            "title": "Old cached title", "text": "Old cached description",
+            "snippet": "Old cached snippet", "source_type": "openradar_gig",
+        }
+        fresh = {
+            "id": "radar-active-refresh", "url": cached["url"],
+            "title": "Fresh verified title", "text": "Fresh verified buyer brief",
+            "snippet": "Fresh verified snippet", "source_type": "openradar_gig",
+        }
+        self.store.remember_source_items("openradar", [cached])
+        self.store.add_task("Проверить новый заказ OpenRadar: Old cached title",
+                            origin="source", source_item_url=cached["url"])
+        self.agent.llm = FakeLLM('{"report":"The live order was analyzed."}')
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return []
+        self.agent.researcher = FakeResearch()
+        with patch("moneyagent.agent.OpenRadarClient") as client:
+            client.return_value.verify_gig.return_value = {
+                "status": "active", "item": fresh, "note": "Still live"
+            }
+            self.agent.run_once()
+        self.assertIn("Fresh verified title", self.agent.llm.last_prompt)
+        self.assertIn("Fresh verified buyer brief", self.agent.llm.last_prompt)
+        self.assertNotIn("Old cached description", self.agent.llm.last_prompt)
+
     def test_only_recently_verified_active_openradar_signals_are_proposal_eligible(self):
         urls = [
             "https://client.example/orders/active-1",
