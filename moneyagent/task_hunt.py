@@ -64,6 +64,8 @@ def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
                 row["requirements"] = "18+; record 30–60 second selfie videos in English on a phone; short English quiz; full task details after free account sign-in."
                 row["pay"] = "Paid per approved task; exact amount not public."
                 row["verification"] = "public_task_page_fetched; Poland eligibility confirmed on page; account still required for full terms"
+                row["profile_requirements"] = {"country": "Poland", "age_18_plus": True, "smartphone": True, "english_min": "basic"}
+                row["payout_timing"] = "Within 3 working days after payout request; confirm available method and threshold in account"
                 found.append(row)
                 seen.add(adwa_url + "|" + row["title"])
     except Exception:
@@ -96,14 +98,16 @@ def _text_from_page(html: str) -> str:
 
 def _page_candidate(platform: str, title: str, url: str, category: str,
                     region: str, pay: str, requirements: str, verification: str,
-                    status: str = "candidate") -> dict:
+                    status: str = "candidate", profile_requirements: dict | None = None,
+                    payout_timing: str = "Не указано на публичной странице") -> dict:
     return {
         "platform": platform, "title": title, "url": url, "region": region,
         "task_type": category, "opportunity_type": category, "status": status,
         "pay": pay, "deadline": "Не указано на публичной странице",
         "requirements": requirements,
         "checked_at": datetime.now(timezone.utc).isoformat(),
-        "verification": verification,
+        "verification": verification, "profile_requirements": profile_requirements or {},
+        "payout_timing": payout_timing,
     }
 
 
@@ -131,6 +135,7 @@ def _discover_additional_pages(researcher) -> list[dict]:
                     "Paid project; exact rate is not shown on the public listing.",
                     "Collect real delivery SMS for a language-data project. Check the consent, permitted data scope and privacy instructions before contributing; never submit unrelated private messages.",
                     "oneforma_public_projects_page_fetched; project title and Poland availability both present",
+                    profile_requirements={"country": "Poland"},
                 ))
             if "local maps search evaluator" in low:
                 rows.append(_page_candidate(
@@ -139,6 +144,7 @@ def _discover_additional_pages(researcher) -> list[dict]:
                     "Paid per hour; exact rate is not shown on the public listing.",
                     "Evaluate map searches and local business information; listing asks for five years of local familiarity and about ten hours per week.",
                     "oneforma_public_projects_page_fetched; project title and Poland availability both present",
+                    profile_requirements={"country": "Poland", "computer": True, "local_years_min": 5, "hours_per_week_min": 10},
                 ))
         elif source == "ypai":
             if all(token in low for token in ("applications open", "poland", "pln 44-95 per hour", "paid after approved work")):
@@ -149,6 +155,8 @@ def _discover_additional_pages(researcher) -> list[dict]:
                     "18+; capture audio, video, images or text to a brief. Applications are reviewed by a person; selection and a project invitation are not guaranteed. Payment after approved work via PayPal, Wise or bank transfer.",
                     "ypai_role_page_fetched; applications-open status, Poland, rate range and payment wording present",
                     "applications_open_not_work_guaranteed",
+                    profile_requirements={"country": "Poland", "age_18_plus": True},
+                    payout_timing="After approved work; exact payment cycle not stated on public page",
                 ))
         elif source == "rws":
             if all(token in low for token in ("search engine evaluator - polish (poland)", "gmail", "poland", "11 usd per hour")):
@@ -159,6 +167,8 @@ def _discover_additional_pages(researcher) -> list[dict]:
                     "Polish and English; 18+; 5–20 hours/week; computer and smartphone; training/test; NDA; valid Gmail address is mandatory. Payment via PayPal or bank account.",
                     "rws_lever_job_page_fetched; Poland role, application requirements and approximate rate present",
                     "application_listed",
+                    profile_requirements={"country": "Poland", "age_18_plus": True, "english_min": "intermediate", "computer": True, "smartphone": True, "hours_per_week_min": 5},
+                    payout_timing="Not stated on the public listing; verify contract and payment schedule before applying",
                 ))
     return rows
 
