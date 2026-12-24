@@ -52,3 +52,27 @@ def validate_buyer_signal(item: dict, allowed_source_urls) -> dict:
         raise ValueError("Объявление не входит в реально загруженные источники.")
     result["source_url"] = source_url.strip()
     return result
+
+
+def buyer_signal_priority(item: dict, today=None) -> int:
+    """Conservative 0-100 triage score; not a prediction of winning a contract."""
+    from datetime import date
+
+    today = today or date.today()
+    intent = max(0, min(5, int(item.get("buyer_intent_score", 0))))
+    fit = max(0, min(5, int(item.get("fit_score", 0))))
+    confidence = max(0, min(3, int(item.get("confidence", 0))))
+    status = item.get("status", "unknown")
+    base = min(100, intent * 8 + fit * 7 + confidence * 5 +
+               (10 if status == "open" else 4 if status == "unknown" else 0))
+    posted = item.get("posted_date", "Неизвестно")
+    if posted == "Неизвестно":
+        freshness = 0.70
+    else:
+        try:
+            age = max(0, (today - date.fromisoformat(posted)).days)
+        except (TypeError, ValueError):
+            freshness = 0.70
+        else:
+            freshness = 1.0 if age <= 7 else 0.85 if age <= 30 else 0.65 if age <= 90 else 0.40
+    return 0 if status == "closed" else round(base * freshness)
