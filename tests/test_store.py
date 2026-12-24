@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 from moneyagent.store import Store
 
 
@@ -54,6 +55,38 @@ class ExperimentJournalTests(unittest.TestCase):
         experiment_id = self.store.add_experiment("Гипотеза")
         with self.assertRaises(ValueError):
             self.store.update_experiment(experiment_id, status="unknown")
+
+    def test_claiming_prevents_second_run_from_taking_same_task(self):
+        task_id = self.store.add_task("Задача для единственного запуска")
+        first = self.store.claim_pending(3)
+        second = self.store.claim_pending(3)
+        self.assertEqual([row["id"] for row in first], [task_id])
+        self.assertEqual(second, [])
+        self.assertEqual(self.store.status_counts()["processing"], 1)
+
+    def test_stale_claim_is_recovered_and_attempt_is_counted(self):
+        task_id = self.store.add_task("Задача с аварийным завершением")
+        self.store.claim_pending(1)
+        old_time = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        with self.store.connect() as db:
+            db.execute("UPDATE tasks SET updated_at=? WHERE id=?", (old_time, task_id))
+        self.assertEqual(self.store.recover_stale_tasks(stale_minutes=45), 1)
+        row = self.store.recent(1)[0]
+        self.assertEqual(row["status"], "pending")
+        with self.store.connect() as db:
+            attempts = db.execute("SELECT attempts FROM tasks WHERE id=?", (task_id,)).fetchone()[0]
+        self.assertEqual(attempts, 1)
+
+    def test_third_interruption_moves_task_to_error(self):
+        task_id = self.store.add_task("Задача, которая трижды зависает")
+        for expected in (1, 2, 3):
+            self.store.claim_pending(1)
+            old_time = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+            with self.store.connect() as db:
+                db.execute("UPDATE tasks SET updated_at=? WHERE id=?", (old_time, task_id))
+            self.store.recover_stale_tasks(stale_minutes=45)
+            row = self.store.recent(1)[0]
+            self.assertEqual(row["status"], "error" if expected == 3 else "pending")
 
 
 class StoreMigrationTests(unittest.TestCase):
