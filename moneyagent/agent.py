@@ -7,6 +7,7 @@ from .llm import Ollama
 from .research import PublicResearch
 from .scoring import validate_opportunity
 from .platforms import validate_platform
+from .product_factory import build_product, validate_product_files
 
 
 SYSTEM = """Ты — MoneyAgent. Твой характер: голодный до результата охотник за возможностями.
@@ -37,7 +38,8 @@ SYSTEM = """Ты — MoneyAgent. Твой характер: голодный д�
     "title": "Название подготовленного материала",
     "platform": "Подходящая площадка или Не выбрана",
     "audience": "Для кого предназначено",
-    "draft": "Полный текст или содержимое материала",
+    "draft": "Краткое описание или основной текст материала",
+    "files": [{"name": "guide.md", "content": "Полное содержимое файла"}],
     "owner_steps": "Что владельцу останется сделать вручную",
     "risks": "Ограничения и что нужно проверить"
   },
@@ -243,7 +245,12 @@ class MoneyAgent:
                     "доступности подтверждай официальными публичными источниками; если факт не найден, "
                     "пиши Неизвестно, не угадывай. Укажи дату проверки и URL источника для каждого факта. "
                     "Не предлагай площадки с обязательными платежами до заработка как варианты с нулевым бюджетом. "
-                    "Комиссию, удерживаемую только после получения оплаты, явно отличай от стартовых расходов."
+                    "Комиссию, удерживаемую только после получения оплаты, явно отличай от стартовых расходов. "
+                    "Если создаёшь цифровой продукт, не ограничивайся планом: верни action_package типа product_outline "
+                    "и массив files из 1–12 полностью заполненных текстовых файлов. Каждый объект files содержит "
+                    "только name и content; используй .md, .txt, .csv, .tsv, .html или .json. "
+                    "Создай законченный полезный продукт, а не заглушки; не используй чужой защищённый контент. "
+                    "Файлы будут сохранены локально и не будут запускаться или публиковаться."
                 )
                 raw_result = self.llm.ask(SYSTEM, prompt)
                 if not raw_result:
@@ -265,6 +272,8 @@ class MoneyAgent:
                                 if (package["type"] in allowed_types and 3 <= len(package["title"]) <= 140
                                         and 30 <= len(package["draft"]) <= 24000):
                                     action_package = {key: package[key].strip() for key in required}
+                                    if package["type"] == "product_outline" and isinstance(package.get("files"), list):
+                                        action_package["files"] = validate_product_files(package["files"])
                         raw_platforms = parsed.get("platforms", [])
                         if isinstance(raw_platforms, list):
                             for raw_platform in raw_platforms[:8]:
@@ -324,6 +333,15 @@ class MoneyAgent:
                     )
                     with report_path.open("a", encoding="utf-8") as report:
                         report.write(f"\n\n## Подготовленный материал\n\nЧерновик: {draft_path.relative_to(self.root)}\n")
+                    if action_package["type"] == "product_outline" and action_package.get("files"):
+                        product = build_product(
+                            self.root, task["id"], stamp, action_package["title"], action_package["files"]
+                        )
+                        with report_path.open("a", encoding="utf-8") as report:
+                            report.write(
+                                f"\nПолный комплект цифрового продукта: {product['path']} "
+                                f"({product['file_count']} файлов, {product['bytes']} байт).\n"
+                            )
                 self.store.finish(task["id"], str(report_path.relative_to(self.root)))
                 print(f"Готово: {report_path}")
             except Exception as exc:
