@@ -119,7 +119,7 @@ class WorkbenchTests(unittest.TestCase):
         report = render_workbench(rows)
         self.assertIn("Product page audit", report)
         self.assertIn("не отправляется автоматически", report)
-        self.assertIn("не вероятность", report)
+        self.assertIn("не является вероятностью", report)
 
 
 if __name__ == "__main__":
