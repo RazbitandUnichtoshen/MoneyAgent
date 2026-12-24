@@ -93,6 +93,7 @@ MoneyAgent ищет не только абстрактный спрос, но и
 - `.\\.venv\\Scripts\\python.exe main.py run`
 - `.\\.venv\\Scripts\\python.exe main.py status`
 - `.\\.venv\\Scripts\\python.exe main.py doctor`
+- `.\\.venv\\Scripts\\python.exe main.py signals` — список публичных запросов покупателей и открытых оплачиваемых заданий
 - `.\\.venv\\Scripts\\python.exe main.py experiment add "гипотеза" --plan "план проверки" --opportunity ID` — привязать тест к направлению из рейтинга.
 - `.\\.venv\\Scripts\\python.exe main.py experiment list`
 - `.\\.venv\\Scripts\\python.exe main.py experiment update ID --status running --result "результат" --lesson "вывод"`
