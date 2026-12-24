@@ -157,6 +157,24 @@ class ExperimentJournalTests(unittest.TestCase):
             self.assertEqual(row["status"], "error" if expected == 3 else "pending")
 
 
+    def test_platforms_are_saved_and_updated(self):
+        item = {
+            "name": "Example Platform", "url": "https://example.com",
+            "availability": "Global", "registration": "Account required",
+            "fees": "Unknown", "payout_threshold": "Unknown",
+            "payout_timing": "Unknown", "restrictions": "Check rules",
+            "source_urls": ["https://example.com/fees"],
+            "checked_date": "2026-12-24",
+        }
+        self.store.save_platform(item)
+        item["fees"] = "10% after completed payment"
+        self.store.save_platform(item)
+        rows = self.store.platforms()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["fees"], "10% after completed payment")
+        self.assertEqual(rows[0]["source_urls"], "https://example.com/fees")
+
+
 class StoreMigrationTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
