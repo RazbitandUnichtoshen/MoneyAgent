@@ -78,13 +78,14 @@ def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
             continue
         for item in results:
             row = normalize_candidate(item)
-            if not row or row["url"] in seen:
+            row_key = row["url"] + "|" + row["title"] if row else ""
+            if not row or row_key in seen:
                 continue
-            seen.add(row["url"])
+            seen.add(row_key)
             found.append(row)
             if len(found) >= limit:
                 return found
-    return found
+    return found[:limit]
 
 
 def _text_from_page(html: str) -> str:
@@ -175,6 +176,8 @@ def render_candidates(items: list[dict]) -> str:
     lines.extend(["## Ограничения",
                   "- Adwa публикует отдельные задания для Польши, но объём и допуск определяются профилем; оплата только за одобренные задания.",
                   "- uTest загружает доску проектов через JavaScript; поисковый результат может быть устаревшим. Не считать его открытым без проверки карточки.",
+                  "- YPAI и RWS — заявки в пул/контрактные роли, а не гарантированные немедленные задания; приглашение, проверка и отбор могут занять время.",
+                  "- OneForma: проверь условия конкретного проекта и приватность собираемых данных; название и страна в каталоге не гарантируют персональный допуск.",
                   "- Clickworker не добавлен в публичный сборщик: его API предназначен для заказчиков, а список заданий исполнителя зависит от аккаунта.",
                   "- Не платить за доступ, не передавать пароли/одноразовые коды и не выполнять задания с фиктивными отзывами, спамом или подозрительными переводами.", ""])
     return "\n".join(lines)
