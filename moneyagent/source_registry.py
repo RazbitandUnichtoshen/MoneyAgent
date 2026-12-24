@@ -26,9 +26,9 @@ class SourceManager:
         self.config = config
         self.specs = (
             SourceSpec("openradar", "buyer_gigs", 3600,
-                       getattr(config, "openradar_auto_refresh", True)),
+                       getattr(config, "openradar_auto_refresh", False)),
             SourceSpec("himalayas", "contract_vacancies", 7200,
-                       getattr(config, "himalayas_auto_refresh", True)),
+                       getattr(config, "himalayas_auto_refresh", False)),
             SourceSpec("freehire", "contract_vacancies", 3600,
                        getattr(config, "freehire_auto_refresh", True)),
         )
