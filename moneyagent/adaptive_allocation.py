@@ -135,19 +135,19 @@ def build_platform_allocation(db_path, candidate_platforms=()) -> dict:
 
     if not result:
         return {
-            "platforms": [], "exploration_share": 35,
-            "note": "Пока нет платформ-кандидатов или истории. Исследование продолжается равномерно.",
+            "platforms": [], "exploration_share": 100,
+            "note": "Пока нет платформ-кандидатов или истории. Все усилия направляются на открытие новых источников.",
         }
 
-    # Keep 35% of effort for exploration; allocate the remaining 65% by a
-    # conservative, bounded outcome score. Unproven platforms retain a baseline.
+    # Reserve 35% explicitly for discovering new sources. Allocate only the
+    # remaining 65% among known/candidate platforms using bounded outcomes.
     factors = [max(0.25, row["priority_score"] / 50) for row in result]
     total = sum(factors)
     count = len(result)
     for row, factor in zip(result, factors):
-        row["recommended_share"] = round(35 / count + 65 * factor / total, 1)
-    # Rounding may create a small drift; keep the percentages summing to 100.
-    drift = round(100 - sum(row["recommended_share"] for row in result), 1)
+        row["recommended_share"] = round(65 * factor / total, 1)
+    # Rounding may create a small drift; platform shares must sum to 65%.
+    drift = round(65 - sum(row["recommended_share"] for row in result), 1)
     result[0]["recommended_share"] = round(result[0]["recommended_share"] + drift, 1)
     result.sort(key=lambda row: (-row["recommended_share"], -row["priority_score"], row["platform"].casefold()))
     return {
