@@ -22,6 +22,7 @@ def main() -> None:
     sub.add_parser("platforms", help="show researched earning platforms and payout conditions")
     sub.add_parser("signals", help="show public buyer requests and paid project leads")
     sub.add_parser("proposals", help="show prepared local proposal drafts and economics")
+    sub.add_parser("portfolio", help="show generated demonstration portfolio samples")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -100,6 +101,16 @@ def main() -> None:
             print(f"  Результаты: {', '.join(row['deliverables'])}")
             print(f"  Вопросы: {len(row['client_questions'])}; исключения: {row['exclusions']}")
             print("  Это локальный черновик. Отправка не выполнялась.")
+    elif args.command == "portfolio":
+        rows = store.portfolio_samples()
+        if not rows:
+            print("Демонстрационных образцов пока нет. Сначала найди публичный заказ и подготовь предложение.")
+        for row in rows:
+            print(f"#{row['id']} | {row['title']}")
+            print(f"  Файлы: {row['artifact_path']}")
+            print(f"  Заказ: {row['signal_url']}")
+            print(f"  Черновик предложения: {row['proposal_title']}")
+            print("  Демонстрационный материал, не реальная клиентская работа; не опубликован.")
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
