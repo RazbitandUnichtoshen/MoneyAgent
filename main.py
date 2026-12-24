@@ -20,6 +20,7 @@ def main() -> None:
     sub.add_parser("status", help="show current status")
     sub.add_parser("opportunities", help="show ranked earning opportunities")
     sub.add_parser("platforms", help="show researched earning platforms and payout conditions")
+    sub.add_parser("signals", help="show public buyer requests and paid project leads")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -66,6 +67,18 @@ def main() -> None:
             print(f"  Минимум вывода: {row['payout_threshold']} | сроки: {row['payout_timing']}")
             print(f"  Ограничения: {row['restrictions']}")
             print(f"  Источники: {row['source_urls']}")
+    elif args.command == "signals":
+        rows = store.buyer_signals()
+        if not rows:
+            print("Публичных запросов покупателей пока нет. Добавь задачу на поиск открытых заказов и запусти run.")
+        for row in rows:
+            print(f"#{row['id']} [{row['status']}] | намерение {row['buyer_intent_score']}/5 | соответствие {row['fit_score']}/5 | уверенность {row['confidence']}/3")
+            print(f"  {row['title']} — {row['platform']}")
+            print(f"  Нужно: {row['buyer_need']}")
+            print(f"  Бюджет: {row['budget']} | срок: {row['deadline']} | опубликовано: {row['posted_date']}")
+            print(f"  Почему подходит: {row['rationale']}")
+            print(f"  Следующий шаг: {row['next_step']}")
+            print(f"  Проверено: {row['checked_date']} | источник: {row['source_url']}")
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
