@@ -75,6 +75,15 @@ class Store:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS portfolio_samples (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    signal_url TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    sample_json TEXT NOT NULL,
+                    artifact_path TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS agent_state (
                     key TEXT PRIMARY KEY, value TEXT NOT NULL
                 );
@@ -386,6 +395,33 @@ class Store:
             item = json.loads(row["proposal_json"])
             item["id"] = row["id"]
             item["updated_at"] = row["updated_at"]
+            result.append(item)
+        return result
+
+    def save_portfolio_sample(self, item: dict, artifact_path: str):
+        now = self.now()
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO portfolio_samples(signal_url,title,sample_json,artifact_path,created_at,updated_at)
+                VALUES(?,?,?,?,?,?)
+                ON CONFLICT(signal_url) DO UPDATE SET
+                    title=excluded.title, sample_json=excluded.sample_json,
+                    artifact_path=excluded.artifact_path, updated_at=excluded.updated_at
+            """, (item["signal_url"], item["title"],
+                  json.dumps({key: value for key, value in item.items() if key not in {"files", "findings"}},
+                             ensure_ascii=False), artifact_path, now, now))
+
+    def portfolio_samples(self, limit: int = 50):
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT * FROM portfolio_samples ORDER BY updated_at DESC LIMIT ?",
+                (max(0, int(limit)),),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = json.loads(row["sample_json"])
+            item.update({"id": row["id"], "artifact_path": row["artifact_path"],
+                         "updated_at": row["updated_at"]})
             result.append(item)
         return result
 
