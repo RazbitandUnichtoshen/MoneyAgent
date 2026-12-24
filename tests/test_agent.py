@@ -276,6 +276,50 @@ class PlannerTests(unittest.TestCase):
         report = next((self.root / "reports").glob("*.md")).read_text(encoding="utf-8")
         self.assertIn("Полный комплект цифрового продукта", report)
 
+    def test_run_saves_only_buyer_signals_from_fetched_pages(self):
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return [{
+                    "title": "Public paid project",
+                    "url": "https://example.com/jobs/42",
+                    "snippet": "Looking for a designer for a paid project",
+                    "text": "A small business is looking for a designer to update its product page. Budget not specified.",
+                }]
+
+        signal = {
+            "title": "Product page design request",
+            "platform": "Example public jobs",
+            "buyer_need": "A small business needs a product page redesign.",
+            "signal_type": "job_post",
+            "budget": "Not specified",
+            "deadline": "Not specified",
+            "posted_date": "2026-12-24",
+            "status": "open",
+            "buyer_intent_score": 5,
+            "fit_score": 4,
+            "confidence": 2,
+            "rationale": "Specific deliverable requested by a buyer.",
+            "next_step": "Check if the listing is still open and review platform terms.",
+            "source_url": "https://example.com/jobs/42",
+        }
+        self.agent.llm = FakeLLM(json.dumps({
+            "report": "Найден публичный запрос покупателя.",
+            "opportunity": None,
+            "action_package": None,
+            "buyer_signals": [signal, dict(signal, source_url="https://example.com/not-fetched")],
+        }, ensure_ascii=False))
+        self.agent.researcher = FakeResearch()
+        self.store.add_task("Найти открытые оплачиваемые запросы на дизайн карточек товаров")
+        self.agent.run_once()
+
+        rows = self.store.buyer_signals()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["title"], signal["title"])
+        reports = list((self.root / "reports").glob("*.md"))
+        report = reports[0].read_text(encoding="utf-8")
+        self.assertIn("Публичные запросы покупателей", report)
+        self.assertIn(signal["source_url"], report)
+
     def test_daily_limit_is_respected(self):
         for index in range(4):
             self.store.add_task("Автоматическая задача номер " + str(index), origin="auto")
