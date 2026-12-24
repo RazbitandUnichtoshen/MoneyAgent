@@ -9,7 +9,7 @@ QUERIES = (
     "site:adwadatasolutions.com/contribute/poland open paid task Poland",
     "site:utest.com/projects Poland paid testing project recruiting",
 )
-ALLOWED = {"adwadatasolutions.com", "www.adwadatasolutions.com", "utest.com", "www.utest.com"}
+ALLOWED = {"adwadatasolutions.com", "www.adwadatasolutions.com", "utest.com", "www.utest.com", "oneforma.com", "www.oneforma.com", "freelancer.ypai.ai", "jobs.lever.co"}
 
 def normalize_candidate(item: dict, checked_at: str | None = None) -> dict | None:
     title = str(item.get("title") or "").strip()[:300]
@@ -40,7 +40,11 @@ def normalize_candidate(item: dict, checked_at: str | None = None) -> dict | Non
 def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
     limit = max(1, min(int(limit), 30))
     found, seen = [], set()
-    # Adwa exposes this individual task page publicly; verify that Poland remains listed.
+    for row in _discover_additional_pages(researcher):
+        if row["url"] + "|" + row["title"] not in seen:
+            found.append(row)
+            seen.add(row["url"] + "|" + row["title"])
+    # Adwa exposes this individual task page; verify that Poland remains listed.
     adwa_url = "https://adwadatasolutions.com/jobs/record-selfie-videos-in-english"
     try:
         page = researcher._get(adwa_url)
@@ -59,7 +63,7 @@ def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
                 row["pay"] = "Paid per approved task; exact amount not public."
                 row["verification"] = "public_task_page_fetched; Poland eligibility confirmed on page; account still required for full terms"
                 found.append(row)
-                seen.add(adwa_url)
+                seen.add(adwa_url + "|" + row["title"])
     except Exception:
         pass
     if len(found) >= limit:
@@ -79,6 +83,81 @@ def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
             if len(found) >= limit:
                 return found
     return found
+
+
+def _text_from_page(html: str) -> str:
+    parser = _TextParser()
+    parser.feed(html)
+    return re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
+
+
+def _page_candidate(platform: str, title: str, url: str, category: str,
+                    region: str, pay: str, requirements: str, verification: str,
+                    status: str = "candidate") -> dict:
+    return {
+        "platform": platform, "title": title, "url": url, "region": region,
+        "task_type": category, "opportunity_type": category, "status": status,
+        "pay": pay, "deadline": "Не указано на публичной странице",
+        "requirements": requirements,
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "verification": verification,
+    }
+
+
+def _discover_additional_pages(researcher) -> list[dict]:
+    """Fetch specific public listing pages and require page-specific evidence."""
+    rows = []
+    pages = (
+        ("oneforma", "https://www.oneforma.com/projects/"),
+        ("ypai", "https://freelancer.ypai.ai/jobs/openings/data-contributor-pl"),
+        ("rws", "https://jobs.lever.co/rws/9af75c17-9cfc-47db-9d4e-317235ef5a61"),
+    )
+    for source, url in pages:
+        try:
+            page_text = _text_from_page(researcher._get(url))
+        except Exception:
+            continue
+        low = page_text.casefold()
+        if source == "oneforma":
+            if "poland" not in low or "open projects" not in low:
+                continue
+            if "delivery text message collection" in low:
+                rows.append(_page_candidate(
+                    "OneForma", "Delivery Text Message Collection", url, "data_collection_project",
+                    "Poland is included in the listed 28 countries",
+                    "Paid project; exact rate is not shown on the public listing.",
+                    "Collect real delivery SMS for a language-data project. Check the consent, permitted data scope and privacy instructions before contributing; never submit unrelated private messages.",
+                    "oneforma_public_projects_page_fetched; project title and Poland availability both present",
+                ))
+            if "local maps search evaluator" in low:
+                rows.append(_page_candidate(
+                    "OneForma", "Local Maps Search Evaluator", url, "remote_evaluation_project",
+                    "Poland is included in the listed 17 countries",
+                    "Paid per hour; exact rate is not shown on the public listing.",
+                    "Evaluate map searches and local business information; listing asks for five years of local familiarity and about ten hours per week.",
+                    "oneforma_public_projects_page_fetched; project title and Poland availability both present",
+                ))
+        elif source == "ypai":
+            if all(token in low for token in ("applications open", "poland", "pln 44-95 per hour", "paid after approved work")):
+                rows.append(_page_candidate(
+                    "YPAI", "Data Collection Contributor — Poland", url, "talent_pool_application",
+                    "Remote, Poland",
+                    "PLN 44–95/hour stated as typical project pay; exact terms are set in each invitation.",
+                    "18+; capture audio, video, images or text to a brief. Applications are reviewed by a person; selection and a project invitation are not guaranteed. Payment after approved work via PayPal, Wise or bank transfer.",
+                    "ypai_role_page_fetched; applications-open status, Poland, rate range and payment wording present",
+                    "applications_open_not_work_guaranteed",
+                ))
+        elif source == "rws":
+            if all(token in low for token in ("search engine evaluator - polish (poland)", "gmail", "poland", "11 usd per hour")):
+                rows.append(_page_candidate(
+                    "RWS TrainAI", "Search Engine Evaluator — Polish (Poland)", url, "contract_role",
+                    "Remote, Poland",
+                    "Approximately USD 11/hour stated in the application form.",
+                    "Polish and English; 18+; 5–20 hours/week; computer and smartphone; training/test; NDA; valid Gmail address is mandatory. Payment via PayPal or bank account.",
+                    "rws_lever_job_page_fetched; Poland role, application requirements and approximate rate present",
+                    "application_listed",
+                ))
+    return rows
 
 def render_candidates(items: list[dict]) -> str:
     lines = ["# Конкретные оплачиваемые задания — кандидаты", "",
