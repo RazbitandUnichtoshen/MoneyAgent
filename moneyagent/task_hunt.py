@@ -2,6 +2,8 @@
 from __future__ import annotations
 from datetime import datetime, timezone
 from urllib.parse import urlparse
+import re
+from .research import _TextParser
 
 QUERIES = (
     "site:adwadatasolutions.com/contribute/poland open paid task Poland",
@@ -38,6 +40,28 @@ def normalize_candidate(item: dict, checked_at: str | None = None) -> dict | Non
 def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
     limit = max(1, min(int(limit), 30))
     found, seen = [], set()
+    # Adwa exposes this individual task page publicly; verify that Poland remains listed.
+    adwa_url = "https://adwadatasolutions.com/jobs/record-selfie-videos-in-english"
+    try:
+        page = researcher._get(adwa_url)
+        parser = _TextParser()
+        parser.feed(page)
+        page_text = " ".join(" ".join(parser.parts).split())
+        country_block = re.search(r"Open to people living in(.{0,8000}?)How to start", page_text, re.IGNORECASE)
+        if country_block and re.search(r"\\bPoland\\b", country_block.group(1), re.IGNORECASE):
+            row = normalize_candidate({
+                "title": "Record short selfie videos in English",
+                "url": adwa_url,
+                "snippet": "Poland is explicitly listed among eligible countries. Contractor; paid per approved task. Full details are shown after free account sign-in.",
+            })
+            if row:
+                row["requirements"] = "18+; record 30–60 second selfie videos in English on a phone; short English quiz; full task details after free account sign-in."
+                row["pay"] = "Paid per approved task; exact amount not public."
+                row["verification"] = "public_task_page_fetched; Poland eligibility confirmed on page; account still required for full terms"
+                found.append(row)
+                seen.add(adwa_url)
+    except Exception:
+        pass
     for query in QUERIES:
         remaining = max(1, min(5, limit - len(found)))
         try:
