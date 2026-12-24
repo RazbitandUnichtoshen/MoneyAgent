@@ -23,7 +23,8 @@ def validate_portfolio_sample(item, proposals_by_signal):
     total = 0
     for entry in validated:
         path = Path(entry["name"])
-        if path.suffix.lower() not in ALLOWED_EXTENSIONS or path.name != entry["name"]:
+        if (path.suffix.lower() not in ALLOWED_EXTENSIONS or path.name != entry["name"]
+                or path.name.casefold() in {"portfolio_info.md", "quality_report.md"}):
             raise ValueError("Недопустимое имя или формат файла образца.")
         total += len(entry["content"].encode("utf-8"))
     if total > 50000:
