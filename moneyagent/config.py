@@ -15,6 +15,8 @@ class Config:
     auto_plan_cooldown_hours: int
     buyer_rss_feeds: tuple[str, ...]
     freehire_auto_refresh: bool
+    openradar_auto_refresh: bool
+    himalayas_auto_refresh: bool
 
 
 def load_config(root: Path) -> Config:
@@ -43,6 +45,14 @@ def load_config(root: Path) -> Config:
         )[:5],
         freehire_auto_refresh=(
             os.getenv("FREEHIRE_AUTO_REFRESH", "true").strip().lower()
+            in {"1", "true", "yes", "on"}
+        ),
+        openradar_auto_refresh=(
+            os.getenv("OPENRADAR_AUTO_REFRESH", "true").strip().lower()
+            in {"1", "true", "yes", "on"}
+        ),
+        himalayas_auto_refresh=(
+            os.getenv("HIMALAYAS_AUTO_REFRESH", "true").strip().lower()
             in {"1", "true", "yes", "on"}
         ),
     )
