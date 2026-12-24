@@ -143,6 +143,8 @@ class Store:
                 title = str(item.get("title") or "").strip()
                 if not url or not title:
                     continue
+                # A listing page may contain several distinct projects; key by page URL + title.
+                record_key = url + "|" + title
                 payload = json.dumps(item, ensure_ascii=False)
                 cursor = db.execute("""
                     INSERT INTO task_candidates(source_url,platform,title,status,payload_json,first_seen_at,last_seen_at)
@@ -150,7 +152,7 @@ class Store:
                     ON CONFLICT(source_url) DO UPDATE SET
                         platform=excluded.platform,title=excluded.title,status=excluded.status,
                         payload_json=excluded.payload_json,last_seen_at=excluded.last_seen_at
-                """, (url, str(item.get("platform") or ""), title,
+                """, (record_key, str(item.get("platform") or ""), title,
                       str(item.get("status") or "candidate"), payload, now, now))
                 saved += 1
         return saved
