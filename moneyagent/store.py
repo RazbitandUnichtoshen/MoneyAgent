@@ -1,4 +1,5 @@
 import sqlite3
+import json
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
@@ -65,6 +66,14 @@ class Store:
                     confidence INTEGER NOT NULL, rationale TEXT NOT NULL,
                     next_step TEXT NOT NULL, source_task_id INTEGER,
                     checked_date TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS proposals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    signal_url TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    proposal_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS agent_state (
                     key TEXT PRIMARY KEY, value TEXT NOT NULL
@@ -352,6 +361,33 @@ class Store:
             item["fit_score"], item["checked_date"]
         ), reverse=True)
         return ranked[:max(0, int(limit))]
+
+
+    def save_proposal(self, item: dict):
+        now = self.now()
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO proposals(signal_url,title,proposal_json,created_at,updated_at)
+                VALUES(?,?,?,?,?)
+                ON CONFLICT(signal_url) DO UPDATE SET
+                    title=excluded.title, proposal_json=excluded.proposal_json,
+                    updated_at=excluded.updated_at
+            """, (item["signal_url"], item["title"],
+                  json.dumps(item, ensure_ascii=False), now, now))
+
+    def proposals(self, limit: int = 50):
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT * FROM proposals ORDER BY updated_at DESC LIMIT ?",
+                (max(0, int(limit)),),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = json.loads(row["proposal_json"])
+            item["id"] = row["id"]
+            item["updated_at"] = row["updated_at"]
+            result.append(item)
+        return result
 
     def remember(self, category: str, content: str):
         with self.connect() as db:
