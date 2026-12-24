@@ -26,7 +26,7 @@ def validate_proposal(item: dict, known_signal_urls, fetched_source_urls) -> dic
 
     for key in ("hours_min", "hours_max"):
         value = item.get(key)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1000:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 < value <= 1000:
             raise ValueError(key + " должен быть числом от 0 до 1000.")
         result[key] = float(value)
     if result["hours_min"] > result["hours_max"]:
