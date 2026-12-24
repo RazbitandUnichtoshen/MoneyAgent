@@ -1,8 +1,14 @@
 """Deterministic owner workbench for deciding which public leads merit a manual response."""
+import re
 from datetime import date
 
 
 UNKNOWN = {"", "unknown", "неизвестно", "неизвестна", "неизвестен", "не выбрана", "не выбрано"}
+STOP_WORDS = {
+    "about", "after", "also", "and", "are", "for", "from", "need", "needs",
+    "the", "this", "with", "you", "your", "buyer", "нужно", "нужен", "нужна",
+    "для", "это", "или", "что", "как", "при", "под", "есть", "заказ",
+}
 
 
 def _known(value):
@@ -18,11 +24,82 @@ def _age_days(posted_date, today):
         return None
 
 
+def _tokens(value):
+    if not isinstance(value, str):
+        return set()
+    return {word for word in re.findall(r"[a-zа-яё0-9]{3,}", value.casefold())
+            if word not in STOP_WORDS}
+
+
+def _similar_demand_count(signal, signals):
+    own = _tokens(signal.get("buyer_need", ""))
+    if not own:
+        return 0
+    count = 0
+    for other in signals:
+        if other is signal or other.get("status") != "open":
+            continue
+        other_tokens = _tokens(other.get("buyer_need", ""))
+        union = own | other_tokens
+        if union and len(own & other_tokens) / len(union) >= 0.30:
+            count += 1
+    return count
+
+
+def _attractiveness(signal, proposal, sample, age, corroborating):
+    """A transparent evidence checklist, not a conversion-probability model."""
+    intent = signal.get("buyer_intent_score", 0)
+    fit = signal.get("fit_score", 0)
+    confidence = signal.get("confidence", 0)
+    intent = intent if isinstance(intent, (int, float)) and not isinstance(intent, bool) else 0
+    fit = fit if isinstance(fit, (int, float)) and not isinstance(fit, bool) else 0
+    confidence = confidence if isinstance(confidence, (int, float)) and not isinstance(confidence, bool) else 0
+
+    freshness = 15 if age is not None and age <= 3 else (
+        12 if age is not None and age <= 7 else
+        9 if age is not None and age <= 14 else
+        5 if age is not None and age <= 30 else 0
+    )
+    budget_known = _known(signal.get("budget"))
+    proposal_complete = bool(
+        proposal and _known(proposal.get("scope"))
+        and proposal.get("deliverables")
+        and _known(proposal.get("proposal_text"))
+    )
+    pricing_evidence = bool(
+        proposal and proposal.get("price_amount") is not None
+        and proposal.get("source_urls")
+    )
+    parts = {
+        "buyer_intent": round(max(0, min(5, intent)) / 5 * 25),
+        "fit": round(max(0, min(5, fit)) / 5 * 20),
+        "confidence": round(max(0, min(3, confidence)) / 3 * 10),
+        "freshness": freshness,
+        "budget": 5 if budget_known else 0,
+        "corroboration": min(10, corroborating * 5),
+        "proposal": 5 if proposal_complete else 0,
+        "sample": 5 if sample else 0,
+        "pricing_evidence": 5 if pricing_evidence else 0,
+    }
+    score = sum(parts.values())
+    if signal.get("status") == "closed":
+        score = 0
+    elif signal.get("status") != "open":
+        score = min(score, 45)
+    verification_status = signal.get("verification_status", "unverified")
+    is_openradar = ("openradar" in str(signal.get("platform", "")).casefold()
+                    or verification_status != "unverified")
+    if is_openradar and verification_status != "active":
+        score = min(score, 35)
+    return max(0, min(100, score)), parts
+
+
 def build_workbench(signals, proposals, portfolio_samples, platforms, today=None):
-    """Join saved records and return transparent readiness scores and owner actions."""
+    """Join saved records and return transparent readiness and buyer-attractiveness scores."""
     today = today or date.today()
-    proposals_by_url = {item["signal_url"]: item for item in proposals}
-    samples_by_url = {item["signal_url"]: item for item in portfolio_samples}
+    signals = [dict(item) for item in signals]
+    proposals_by_url = {item["signal_url"]: dict(item) for item in proposals}
+    samples_by_url = {item["signal_url"]: dict(item) for item in portfolio_samples}
     platforms_by_name = {item["name"].strip().casefold(): dict(item) for item in platforms}
     rows = []
 
@@ -43,7 +120,8 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
             and _known(platform.get("payout_threshold"))
             and _known(platform.get("payout_timing"))
         )
-        price_verified = bool(proposal and proposal.get("price_amount") is not None)
+        price_verified = bool(proposal and proposal.get("price_amount") is not None
+                              and proposal.get("source_urls"))
         fee_verified = bool(proposal and proposal.get("platform_fee_percent") is not None)
 
         score = round(signal.get("priority_score", 0) * 0.55)
@@ -61,6 +139,10 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
             score = round(score * (0.75 if age <= 90 else 0.45))
         score = max(0, min(100, score))
 
+        corroborating = _similar_demand_count(signal, signals)
+        attractiveness, attractiveness_parts = _attractiveness(
+            signal, proposal, sample, age, corroborating
+        )
         actions = []
         if signal.get("status") == "closed":
             actions.append("Заказ закрыт: не откликаться, оставить только для истории.")
@@ -82,7 +164,7 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
             if not platform_verified:
                 actions.append("Проверить официальные комиссии, доступность, регистрацию и вывод денег на площадке.")
             if proposal and not price_verified:
-                actions.append("Определить цену только после проверки сопоставимых ставок; не угадывать.")
+                actions.append("Подтвердить цену сопоставимыми источниками; сейчас ценовое обоснование неполное.")
             if proposal and not fee_verified:
                 actions.append("Уточнить комиссию площадки по официальному источнику.")
             if signal.get("status") == "open":
@@ -92,10 +174,14 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
             "platform_info": platform, "platform_verified": platform_verified,
             "price_verified": price_verified, "fee_verified": fee_verified,
             "age_days": age, "readiness_score": score, "actions": actions,
+            "attractiveness_score": attractiveness,
+            "attractiveness_parts": attractiveness_parts,
+            "corroborating_signals": corroborating,
         })
 
     rows.sort(key=lambda row: (
         row["signal"].get("status") == "open",
+        row["attractiveness_score"],
         row["readiness_score"],
         row["signal"].get("priority_score", 0),
     ), reverse=True)
@@ -105,7 +191,8 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
 def render_workbench(rows):
     lines = [
         "# MoneyAgent — рабочий список заказов", "",
-        "Оценка готовности — внутренняя сортировка, не вероятность получения заказа. "
+        "Готовность показывает полноту комплекта. Привлекательность — эвристика по спросу, "
+        "свежести и подготовке; ни один балл не является вероятностью получения заказа. "
         "Все внешние действия выполняет владелец вручную.", "",
     ]
     if not rows:
@@ -115,7 +202,8 @@ def render_workbench(rows):
         status = signal.get("status", "unknown")
         lines.extend([
             f"## {index}. {signal['title']}",
-            f"- Готовность: **{row['readiness_score']}/100** | статус: **{status}** | приоритет сигнала: {signal.get('priority_score', 0)}/100",
+            f"- Привлекательность: **{row['attractiveness_score']}/100** | готовность: **{row['readiness_score']}/100** | статус: **{status}**",
+            f"- Факторы: намерение {row['attractiveness_parts']['buyer_intent']}/25, соответствие {row['attractiveness_parts']['fit']}/20, свежесть {row['attractiveness_parts']['freshness']}/15, подтверждение похожими запросами {row['corroborating_signals']}",
             f"- Площадка: {signal['platform']} | дата публикации: {signal['posted_date']}",
             f"- Проверка актуальности: {signal.get('verification_status', 'не выполнялась')}"
             + (f" ({signal.get('last_verified_at')})" if signal.get("last_verified_at") else ""),
@@ -131,7 +219,8 @@ def render_workbench(rows):
         ])
     lines.extend([
         "---", "",
-        "**Важно:** демонстрационные образцы не являются клиентскими работами. "
+        "**Важно:** похожие объявления — только слабое подтверждение повторяемости потребности, "
+        "не независимое исследование всего рынка. Демонстрационные образцы не являются клиентскими работами. "
         "Цены и комиссии без подтверждённых источников не считаются известными. "
         "Ни один отклик не отправляется автоматически.", "",
     ])
