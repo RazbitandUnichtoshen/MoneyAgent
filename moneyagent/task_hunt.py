@@ -181,6 +181,7 @@ def render_candidates(items: list[dict]) -> str:
         lines.extend([f"## {index}. {row['title']}", f"- Площадка: {row['platform']} | регион: {row['region']}",
                       f"- Тип: {row['task_type']} | класс: {row.get('opportunity_type', 'candidate')} | статус поиска: {row['status']}",
                       f"- Приоритет первой выплаты: {row.get('first_payment_score', 'не рассчитан')}/100; соответствие профилю: {row.get('fit_score', 'не рассчитано')}% (покрытие требований: {row.get('profile_coverage', 0)}%). Это не вероятность выплаты.",
+                      f"- Рекомендуемая доля усилий по площадке: {row.get('adaptive_effort_share', 'не рассчитана')}% (35% общего времени оставляется на новые направления).",
                       f"- Оплата: {row['pay']} | срок: {row['deadline']} | график выплаты: {row.get('payout_timing', 'неизвестно')}",
                       f"- Требования/фрагмент: {row['requirements']}",
                       *[f"  - {reason}" for reason in row.get('score_explanation', [])],
