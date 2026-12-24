@@ -447,9 +447,12 @@ class MoneyAgent:
                     f"{source_text or 'Источники не получены.'}\n\n"
                     "Сохранённые запросы покупателей, для которых разрешено готовить предложения (JSON): "
                     + json.dumps(signal_context, ensure_ascii=False) + "\n\n"
-                    "Готовь proposals только для точных signal_url из этого списка. Для OpenRadar "
-                    "допускай только verification_status=active после недавней проверки API. "
-                    "Если список пуст, верни proposals=[]. Не используй закрытые, неподтверждённые "
+                    "Готовь proposals для точных signal_url из этого списка. Дополнительно можно "
+                    "подготовить предложение для buyer_signal, найденного в текущем ответе, только если "
+                    "его source_url точно есть среди загруженных источников и status=open. Агент отдельно "
+                    "перепроверит OpenRadar перед сохранением такого предложения. Для сохранённых заказов "
+                    "OpenRadar допускай только verification_status=active после недавней проверки API. "
+                    "Если подходящих заказов нет, верни proposals=[]. Не используй закрытые, неподтверждённые "
                     "или недоступные карточки.\n\n"
                     "Если источник помечен как публичный заказ OpenRadar, считай его gig-заказом, "
                     "а не вакансией. Проверяй, что текст действительно содержит запрос покупателя "
@@ -557,6 +560,12 @@ class MoneyAgent:
                                     print(f"Сигнал покупателя пропущен: {signal_error}")
                         raw_proposals = parsed.get("proposals", [])
                         if isinstance(raw_proposals, list):
+                            if saved_buyer_signals:
+                                new_urls = {item["source_url"] for item in saved_buyer_signals}
+                                new_rows = [row for row in self.store.buyer_signals(limit=500)
+                                            if row["source_url"] in new_urls]
+                                newly_eligible = self._eligible_proposal_signals(new_rows, max_checks=5)
+                                eligible_signal_urls.update(row["source_url"] for row in newly_eligible)
                             known_signal_urls = eligible_signal_urls
                             fetched_urls = {source["url"] for source in sources}
                             for raw_proposal in raw_proposals[:10]:
