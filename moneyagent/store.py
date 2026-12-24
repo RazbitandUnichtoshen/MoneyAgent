@@ -1,14 +1,16 @@
 import sqlite3
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
 
 class Store:
     def __init__(self, path: Path):
         self.path = path
 
     def connect(self):
-        db = sqlite3.connect(self.path)
+        db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout = 10000")
         return db
 
     def initialize(self):
@@ -44,16 +46,56 @@ class Store:
         return datetime.now(timezone.utc).isoformat()
 
     def add_task(self, title: str, origin: str = "manual") -> int:
+        title = title.strip()
+        if not title:
+            raise ValueError("Название задачи не может быть пустым.")
         now = self.now()
         with self.connect() as db:
             cur = db.execute("INSERT INTO tasks(title,created_at,updated_at,origin) VALUES(?,?,?,?)",
-                             (title.strip(), now, now, origin))
+                             (title, now, now, origin))
             return int(cur.lastrowid)
 
     def pending(self, limit: int):
         with self.connect() as db:
             return db.execute("SELECT * FROM tasks WHERE status='pending' ORDER BY id LIMIT ?",
                               (limit,)).fetchall()
+
+    def claim_pending(self, limit: int):
+        """Atomically reserve pending tasks so parallel runs cannot process them twice."""
+        limit = max(1, int(limit))
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT id FROM tasks WHERE status='pending' ORDER BY id LIMIT ?", (limit,)
+            ).fetchall()
+            ids = [row["id"] for row in rows]
+            if not ids:
+                return []
+            placeholders = ",".join("?" for _ in ids)
+            db.execute(
+                f"UPDATE tasks SET status='processing', updated_at=? "
+                f"WHERE status='pending' AND id IN ({placeholders})",
+                (self.now(), *ids),
+            )
+            return db.execute(
+                f"SELECT * FROM tasks WHERE status='processing' AND id IN ({placeholders}) ORDER BY id",
+                ids,
+            ).fetchall()
+
+    def recover_stale_tasks(self, stale_minutes: int = 45):
+        """Return abandoned processing tasks to the queue, counting an interrupted attempt."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=stale_minutes)).isoformat()
+        with self.connect() as db:
+            cur = db.execute(
+                """UPDATE tasks
+                   SET attempts=attempts+1,
+                       status=CASE WHEN attempts+1 < 3 THEN 'pending' ELSE 'error' END,
+                       result='Задача была прервана или зависла; попытка учтена.',
+                       updated_at=?
+                   WHERE status='processing' AND updated_at < ?""",
+                (self.now(), cutoff),
+            )
+            return cur.rowcount
 
     def finish(self, task_id: int, result: str):
         with self.connect() as db:
@@ -75,11 +117,15 @@ class Store:
                 SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) AS done FROM tasks""").fetchone()
             return int(row["pending"] or 0), int(row["done"] or 0)
 
+    def status_counts(self):
+        with self.connect() as db:
+            rows = db.execute("SELECT status, COUNT(*) AS amount FROM tasks GROUP BY status").fetchall()
+            return {row["status"]: int(row["amount"]) for row in rows}
+
     def recent(self, limit: int = 10):
         with self.connect() as db:
             return db.execute("SELECT id,title,status FROM tasks ORDER BY id DESC LIMIT ?",
                               (limit,)).fetchall()
-
 
     def recent_titles(self, limit: int = 100):
         with self.connect() as db:
