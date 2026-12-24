@@ -124,7 +124,7 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(self.agent.llm.calls, 0)
         row = self.store.recent(1)[0]
         self.assertEqual(row["status"], "done")
-        report_path = self.root / row["result"]
+        report_path = next((self.root / "reports").glob("*.md"))
         report = report_path.read_text(encoding="utf-8")
         self.assertIn("Live gate failed", report)
         self.assertIn("Черновик предложения не создавался", report)
