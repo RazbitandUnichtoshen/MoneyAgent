@@ -7,13 +7,13 @@ class ProductReviewTests(unittest.TestCase):
     def test_detects_invalid_json_and_placeholders(self):
         findings = review_product_files([
             {"name": "data.json", "content": "{not json}"},
-            {"name": "guide.md", "content": "# Guide\\n\\nTODO: add final instructions here."},
+            {"name": "guide.md", "content": "# Guide\n\nTODO: add final instructions here."},
         ])
         self.assertGreaterEqual(sum(item["level"] == "blocker" for item in findings), 2)
 
     def test_detects_inconsistent_csv_columns(self):
         findings = review_product_files([
-            {"name": "table.csv", "content": "a,b\\n1,2\\n3"},
+            {"name": "table.csv", "content": "a,b\n1,2\n3"},
         ])
         self.assertTrue(any("разное число столбцов" in item["message"] for item in findings))
 
