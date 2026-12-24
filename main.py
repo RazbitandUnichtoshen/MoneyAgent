@@ -7,6 +7,7 @@ from moneyagent.doctor import run_checks
 from moneyagent.store import Store
 from moneyagent.workbench import build_workbench, render_workbench
 from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
+from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
 
 ROOT = Path(__file__).resolve().parent
 STATUSES = ("proposed", "approved", "running", "won", "lost", "abandoned")
@@ -26,6 +27,16 @@ def main() -> None:
     sub.add_parser("proposals", help="show prepared local proposal drafts and economics")
     sub.add_parser("portfolio", help="show generated demonstration portfolio samples")
     sub.add_parser("workbench", help="show prioritized buyer leads and remaining manual steps")
+    funnel_cmd = sub.add_parser("funnel", help="track progress from finding a buyer to payment")
+    funnel_sub = funnel_cmd.add_subparsers(dest="funnel_command", required=True)
+    funnel_sub.add_parser("list", help="sync known leads and show the earning funnel")
+    funnel_update = funnel_sub.add_parser("update", help="record a manually completed funnel stage")
+    funnel_update.add_argument("url")
+    funnel_update.add_argument("--stage", required=True, choices=STAGES)
+    funnel_update.add_argument("--title", default="")
+    funnel_update.add_argument("--note", default="")
+    funnel_history_cmd = funnel_sub.add_parser("history", help="show stage history for one lead")
+    funnel_history_cmd.add_argument("url")
     source_cmd = sub.add_parser("sources", help="show source status or refresh all public feeds")
     source_cmd.add_argument("--refresh", action="store_true", help="refresh all enabled feeds now")
     remote = sub.add_parser("remote-jobs", help="search public FreeHire remote freelance/contract vacancies")
@@ -143,6 +154,25 @@ def main() -> None:
             if row["actions"]:
                 print(f"  Следующее действие: {row['actions'][0]}")
         print(f"Полный список: {report_path}")
+    elif args.command == "funnel":
+        if args.funnel_command == "list":
+            added = sync_leads(cfg.db_path, store.buyer_signals(limit=500),
+                               store.proposals(limit=500))
+            rows = list_funnel(cfg.db_path)
+            print(f"Воронка: {len(rows)} заказов; новых добавлено: {added}")
+            for row in rows:
+                print(f"[{LABELS[row['stage']]}] {row['title']}")
+                print(f"  {row['source_url']} | событий: {row['event_count']} | обновлено: {row['updated_at']}")
+                if row["note"]:
+                    print(f"  Примечание: {row['note']}")
+        elif args.funnel_command == "update":
+            update_stage(cfg.db_path, args.url, args.stage, args.title, args.note)
+            print(f"Этап записан: {LABELS[args.stage]}. Внешние действия не выполнялись.")
+        elif args.funnel_command == "history":
+            for event in funnel_history(cfg.db_path, args.url):
+                print(f"{event['created_at']} | {LABELS[event['stage']]}")
+                if event["note"]:
+                    print(f"  {event['note']}")
     elif args.command == "sources":
         if args.refresh:
             agent.refresh_sources(force=True)
