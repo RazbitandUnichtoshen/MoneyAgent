@@ -13,14 +13,25 @@ if ($OllamaCommand) {
 } elseif (Test-Path $OllamaExe) {
     $Ollama = $OllamaExe
 } else {
-    $FreeGB = [math]::Floor((Get-PSDrive -Name ([System.IO.Path]::GetPathRoot($env:LOCALAPPDATA).TrimEnd(':\'))).Free / 1GB)
-    if ($FreeGB -lt 8) {
-        throw "На системном диске меньше 8 ГБ свободного места. Освободи место и повтори."
+    $InstallDrive = [System.IO.Path]::GetPathRoot($env:LOCALAPPDATA).TrimEnd(':\')
+    $InstallFreeGB = [math]::Floor((Get-PSDrive -Name $InstallDrive).Free / 1GB)
+    if ($InstallFreeGB -lt 5) {
+        throw "На диске установки Ollama меньше 5 ГБ свободного места."
+    }
+    $ModelRoot = if ($env:OLLAMA_MODELS) { $env:OLLAMA_MODELS } else { Join-Path $HOME ".ollama\models" }
+    New-Item -ItemType Directory -Force -Path $ModelRoot | Out-Null
+    $ModelDrive = [System.IO.Path]::GetPathRoot($ModelRoot).TrimEnd(':\')
+    $ModelFreeGB = [math]::Floor((Get-PSDrive -Name $ModelDrive).Free / 1GB)
+    if ($ModelDrive -eq $InstallDrive -and $ModelFreeGB -lt 11) {
+        throw ("Для Ollama и модели нужно ориентировочно 11 ГБ свободного места на диске " + $ModelDrive + ":")
+    }
+    if ($ModelDrive -ne $InstallDrive -and $ModelFreeGB -lt 6) {
+        throw ("Для загрузки модели нужно не менее 6 ГБ свободного места на диске " + $ModelDrive + ":")
     }
     Write-Output "Скачиваю официальный установщик Ollama..."
     Invoke-WebRequest -Uri "https://ollama.com/download/OllamaSetup.exe" -OutFile $Installer
     $Signature = Get-AuthenticodeSignature -FilePath $Installer
-    if ($Signature.Status -ne "Valid") {
+    if ($Signature.Status -ne "Valid" -or $Signature.SignerCertificate.Subject -notmatch "O=Ollama Inc") {
         Remove-Item $Installer -Force -ErrorAction SilentlyContinue
         throw "Подпись установщика Ollama недействительна. Установка отменена."
     }
