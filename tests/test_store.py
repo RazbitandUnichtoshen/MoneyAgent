@@ -1,0 +1,111 @@
+import tempfile
+import unittest
+from pathlib import Path
+from moneyagent.store import Store
+
+
+class ExperimentJournalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.temp_dir.name) / "test.sqlite3")
+        self.store.initialize()
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_add_and_list_experiment(self):
+        experiment_id = self.store.add_experiment("Проверить спрос", "Изучить открытые площадки")
+        row = self.store.experiments()[0]
+        self.assertEqual(row["id"], experiment_id)
+        self.assertEqual(row["hypothesis"], "Проверить спрос")
+        self.assertEqual(row["status"], "proposed")
+
+    def test_update_result_and_lesson(self):
+        experiment_id = self.store.add_experiment("Гипотеза")
+        self.store.update_experiment(experiment_id, status="running", result="Есть ответы", lesson="Есть интерес")
+        row = self.store.experiments()[0]
+        self.assertEqual(row["status"], "running")
+        self.assertEqual(row["result"], "Есть ответы")
+        self.assertEqual(row["lesson"], "Есть интерес")
+
+    def test_auto_task_tracking_and_state(self):
+        self.store.add_task("Проверить нишу", origin="auto")
+        self.assertEqual(self.store.auto_tasks_today(), 1)
+        self.store.set_state("last_auto_plan_at", "2026-12-24T00:00:00+00:00")
+        self.assertEqual(self.store.get_state("last_auto_plan_at"), "2026-12-24T00:00:00+00:00")
+
+    def test_failed_task_retries_twice_then_stops(self):
+        task_id = self.store.add_task("Проверить задачу")
+        for expected_attempt in (1, 2):
+            self.store.fail(task_id, "Временная ошибка")
+            row = self.store.recent(1)[0]
+            self.assertEqual(row["status"], "pending")
+            with self.store.connect() as db:
+                attempts = db.execute("SELECT attempts FROM tasks WHERE id=?", (task_id,)).fetchone()[0]
+            self.assertEqual(attempts, expected_attempt)
+        self.store.fail(task_id, "Повторная ошибка")
+        row = self.store.recent(1)[0]
+        self.assertEqual(row["status"], "error")
+        with self.store.connect() as db:
+            attempts = db.execute("SELECT attempts FROM tasks WHERE id=?", (task_id,)).fetchone()[0]
+        self.assertEqual(attempts, 3)
+
+    def test_rejects_unknown_status(self):
+        experiment_id = self.store.add_experiment("Гипотеза")
+        with self.assertRaises(ValueError):
+            self.store.update_experiment(experiment_id, status="unknown")
+
+
+class StoreMigrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.temp_dir.name) / "legacy.sqlite3"
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_adds_new_columns_without_losing_existing_tasks(self):
+        import sqlite3
+
+        with sqlite3.connect(self.db_path) as db:
+            db.execute("""
+                CREATE TABLE tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    result TEXT
+                )
+            """)
+            db.execute(
+                "INSERT INTO tasks(title, status, created_at, updated_at, result) VALUES(?,?,?,?,?)",
+                ("Старая задача", "pending", "2026-01-01", "2026-01-01", None),
+            )
+
+        store = Store(self.db_path)
+        store.initialize()
+
+        with store.connect() as db:
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}
+            row = db.execute("SELECT * FROM tasks WHERE id=1").fetchone()
+
+        self.assertIn("origin", columns)
+        self.assertIn("attempts", columns)
+        self.assertEqual(row["title"], "Старая задача")
+        self.assertEqual(row["status"], "pending")
+        self.assertEqual(row["origin"], "manual")
+        self.assertEqual(row["attempts"], 0)
+
+    def test_initialize_is_safe_to_run_more_than_once(self):
+        store = Store(self.db_path)
+        store.initialize()
+        store.initialize()
+        with store.connect() as db:
+            columns = [row["name"] for row in db.execute("PRAGMA table_info(tasks)")]
+        self.assertEqual(columns.count("origin"), 1)
+        self.assertEqual(columns.count("attempts"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
