@@ -2,6 +2,8 @@
 from pathlib import Path, PurePosixPath
 import re
 
+from .product_review import review_product_files, validate_listing_draft
+
 ALLOWED_EXTENSIONS = {".md", ".txt", ".csv", ".tsv", ".html", ".json"}
 RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
@@ -40,9 +42,11 @@ def validate_product_files(files):
     return validated
 
 
-def build_product(root: Path, task_id: int, stamp: str, title: str, files: list) -> dict:
+def build_product(root: Path, task_id: int, stamp: str, title: str, files: list, listing=None, allowed_source_urls=None) -> dict:
     """Write validated text files into reports/products; never execute generated content."""
     validated = validate_product_files(files)
+    findings = review_product_files(validated)
+    listing_data = validate_listing_draft(listing, set(allowed_source_urls or [])) if listing is not None else None
     slug = re.sub(r"[^a-zA-Zа-яА-Я0-9_-]+", "-", title)[:40].strip("-") or "product"
     relative = Path("reports") / "products" / f"{task_id}-{stamp}-{slug}"
     destination = root / relative
@@ -61,9 +65,44 @@ def build_product(root: Path, task_id: int, stamp: str, title: str, files: list)
         "- Содержимое не запускалось и не публиковалось.\n"
         "- Перед продажей проверьте факты, лицензии, оформление и требования площадки.\n"
     )
-    (destination / "PRODUCT_INFO.md").write_text(manifest, encoding="utf-8", newline="")
+    blockers = [item for item in findings if item["level"] == "blocker"]
+    warnings = [item for item in findings if item["level"] == "warning"]
+    quality_report = (
+        "# Проверка качества продукта\n\n"
+        + ("Статус: НЕ ГОТОВ К РАЗМЕЩЕНИЮ — есть блокирующие замечания.\n\n" if blockers
+           else "Статус: можно передать на ручную проверку; автоматическая проверка не гарантирует качество.\n\n")
+        + f"Блокирующих замечаний: {len(blockers)}\nПредупреждений: {len(warnings)}\n\n"
+        + "".join(f"- **{item['level'].upper()}** `{item['file']}`: {item['message']}\n" for item in findings)
+        + ("\nЗамечаний не найдено базовыми автоматическими проверками.\n" if not findings else "")
+        + "\nПроверьте фактическую точность, полноту, права на материалы, доступность и правила площадки вручную.\n"
+    )
+    (destination / "QUALITY_REPORT.md").write_text(quality_report, encoding="utf-8", newline="")
+    (destination / "PRODUCT_INFO.md").write_text(
+        manifest + f"\nАвтопроверка: {len(blockers)} блокирующих замечаний, {len(warnings)} предупреждений.\n",
+        encoding="utf-8", newline=""
+    )
+    if listing_data:
+        listing_text = (
+            f"# Черновик карточки товара\n\n"
+            f"**Площадка:** {listing_data['platform']}\n\n"
+            f"**Название:** {listing_data['title']}\n\n"
+            f"**Краткое описание:** {listing_data['short_description']}\n\n"
+            f"**Категория:** {listing_data['category']}\n\n"
+            f"**Теги:** {', '.join(listing_data['tags'])}\n\n"
+            f"**Описание:**\n\n{listing_data['description']}\n\n"
+            f"**Ценовой ориентир:** {listing_data['price_guidance']}\n\n"
+            "## Чек-лист перед размещением\n\n"
+            + "".join(f"- [ ] {value}\n" for value in listing_data["requirements_checklist"])
+            + "\n## Источники\n\n"
+            + ("".join(f"- {url}\n" for url in listing_data["source_urls"]) or "Источники для карточки не указаны.\n")
+            + "\nЭто черновик. Ничего не опубликовано; перед размещением вручную перепроверьте актуальные правила и комиссии.\n"
+        )
+        (destination / "LISTING_DRAFT.md").write_text(listing_text, encoding="utf-8", newline="")
     return {
         "path": str(relative).replace("\\", "/"),
         "file_count": len(validated),
         "bytes": sum(len(item["content"].encode("utf-8")) for item in validated),
+        "blockers": len(blockers),
+        "warnings": len(warnings),
+        "listing_created": listing_data is not None,
     }
