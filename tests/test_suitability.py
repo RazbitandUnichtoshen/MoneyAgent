@@ -26,6 +26,15 @@ class SuitabilityTests(unittest.TestCase):
             self.assertEqual(profile["payout_methods"], ["paypal", "wise"])
             self.assertTrue(load_profile(path)["age_18_plus"])
 
+    def test_profile_can_explicitly_clear_optional_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "profile.json"
+            save_profile(path, {"age_18_plus": True, "hours_per_week": 12, "local_years": 5})
+            profile = save_profile(path, {}, clear_fields=("age_18_plus", "hours_per_week", "local_years"))
+            self.assertIsNone(profile["age_18_plus"])
+            self.assertIsNone(profile["hours_per_week"])
+            self.assertIsNone(profile["local_years"])
+
     def test_profile_rejects_impossible_hours_and_local_years(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "profile.json"
