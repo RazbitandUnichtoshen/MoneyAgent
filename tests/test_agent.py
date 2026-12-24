@@ -65,6 +65,14 @@ class PlannerTests(unittest.TestCase):
         self.agent.llm = FakeLLM('["Изучить спрос на монтаж коротких роликов для малого бизнеса"]')
         self.assertEqual(self.agent.plan_tasks(), 1)
 
+    def test_valid_empty_plan_still_starts_cooldown(self):
+        self.agent.llm = FakeLLM("[]")
+        self.assertEqual(self.agent.plan_tasks(force=True), 0)
+        self.assertIsNotNone(self.store.get_state("last_auto_plan_at"))
+        self.agent.llm = FakeLLM('["Изучить спрос на перевод коротких видео"]')
+        self.assertEqual(self.agent.plan_tasks(), 0)
+        self.assertEqual(self.agent.llm.calls, 0)
+
     def test_daily_limit_is_respected(self):
         for index in range(4):
             self.store.add_task("Автоматическая задача номер " + str(index), origin="auto")
