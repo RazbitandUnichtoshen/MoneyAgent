@@ -72,7 +72,7 @@ def main() -> None:
         if not rows:
             print("Публичных запросов покупателей пока нет. Добавь задачу на поиск открытых заказов и запусти run.")
         for row in rows:
-            print(f"#{row['id']} [{row['status']}] | намерение {row['buyer_intent_score']}/5 | соответствие {row['fit_score']}/5 | уверенность {row['confidence']}/3")
+            print(f"#{row['id']} [{row['status']}] | приоритет {row['priority_score']}/100 | намерение {row['buyer_intent_score']}/5 | соответствие {row['fit_score']}/5 | уверенность {row['confidence']}/3")
             print(f"  {row['title']} — {row['platform']}")
             print(f"  Нужно: {row['buyer_need']}")
             print(f"  Бюджет: {row['budget']} | срок: {row['deadline']} | опубликовано: {row['posted_date']}")
