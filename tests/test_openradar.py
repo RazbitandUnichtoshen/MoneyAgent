@@ -1,4 +1,5 @@
 import json
+from urllib.error import HTTPError
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -76,6 +77,38 @@ class OpenRadarTests(unittest.TestCase):
         with patch("moneyagent.openradar._validate_public_url", side_effect=lambda url: url):
             with self.assertRaises(ValueError):
                 normalize_gig(sample_gig(score=20))
+
+    def test_verify_gig_requires_live_gate_and_refreshes_current_card(self):
+        payload = sample_gig(gates=[{"name": "live", "pass": True, "note": "Source still lists it"}])
+        opener = FakeOpener(payload)
+        with patch("moneyagent.openradar._validate_public_url", side_effect=lambda url: url):
+            result = OpenRadarClient(opener=opener).verify_gig(
+                "radar-123", expected_url="https://client.example/orders/123"
+            )
+        self.assertEqual(result["status"], "active")
+        self.assertEqual(result["item"]["title"], payload["title"])
+        self.assertTrue(urlparse(opener.request.full_url).path.endswith("/radar-123"))
+
+    def test_verify_gig_marks_explicit_failed_live_gate_closed(self):
+        payload = sample_gig(gates=[{"name": "live", "pass": False, "note": "Source removed it"}])
+        with patch("moneyagent.openradar._validate_public_url", side_effect=lambda url: url):
+            result = OpenRadarClient(opener=FakeOpener(payload)).verify_gig("radar-123")
+        self.assertEqual(result["status"], "closed")
+        self.assertIsNone(result["item"])
+
+    def test_verify_gig_does_not_guess_when_live_gate_is_missing(self):
+        with patch("moneyagent.openradar._validate_public_url", side_effect=lambda url: url):
+            result = OpenRadarClient(opener=FakeOpener(sample_gig())).verify_gig("radar-123")
+        self.assertEqual(result["status"], "unknown")
+
+    def test_verify_gig_treats_404_as_not_found_not_proven_closed(self):
+        class MissingOpener:
+            def open(self, request, timeout):
+                raise HTTPError(request.full_url, 404, "Not found", {}, None)
+        with patch("moneyagent.openradar._validate_public_url", side_effect=lambda url: url):
+            result = OpenRadarClient(opener=MissingOpener()).verify_gig("radar-123")
+        self.assertEqual(result["status"], "not_found")
+        self.assertIn("недоступна", result["note"])
 
     def test_search_uses_gig_remote_quality_filters_and_deduplicates(self):
         opener = FakeOpener([sample_gig(), sample_gig(), sample_gig(type="job")])
