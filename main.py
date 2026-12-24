@@ -91,6 +91,11 @@ def main() -> None:
             print(f"#{row['id']} | {row['title']}")
             print(f"  Часы: {row['hours_min']:g}–{row['hours_max']:g} | цена: {price}")
             print(f"  Комиссия: {fee} | после комиссии: {net} | уверенность: {row['confidence']}/3")
+            if row["hourly_gross_min"] is not None:
+                hourly = f"{row['hourly_gross_min']}–{row['hourly_gross_max']} {row['currency']}/ч"
+                if row["hourly_net_min"] is not None:
+                    hourly += f" | после комиссии {row['hourly_net_min']}–{row['hourly_net_max']} {row['currency']}/ч"
+                print(f"  Оценка за час: {hourly}")
             print(f"  Заказ: {row['signal_url']}")
             print(f"  Результаты: {', '.join(row['deliverables'])}")
             print(f"  Вопросы: {len(row['client_questions'])}; исключения: {row['exclusions']}")
