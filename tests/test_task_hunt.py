@@ -30,6 +30,8 @@ class TaskHuntTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["platform"], "Adwa")
         self.assertIn("exact amount not public", rows[0]["pay"])
+        self.assertEqual(rows[0]["profile_requirements"]["country"], "Poland")
+        self.assertEqual(rows[0]["payout_timing"].startswith("Within 3 working days"), True)
         denied = discover_task_candidates(FakeResearch("<h2>Open to people living in</h2><li>Kenya</li><h2>How to start</h2>"))
         self.assertEqual(denied, [])
 
@@ -49,6 +51,10 @@ class TaskHuntTests(unittest.TestCase):
         yp = next(row for row in rows if row["platform"] == "YPAI")
         self.assertIn("not guaranteed", yp["requirements"])
         self.assertIn("Poland", yp["region"])
+        rws = next(row for row in rows if row["platform"] == "RWS TrainAI")
+        self.assertEqual(rws["profile_requirements"]["english_min"], "intermediate")
+        maps = next(row for row in rows if row["title"] == "Local Maps Search Evaluator")
+        self.assertEqual(maps["profile_requirements"]["local_years_min"], 5)
 
     def test_additional_sources_do_not_infer_when_country_or_pay_missing(self):
         from moneyagent.task_hunt import _discover_additional_pages
