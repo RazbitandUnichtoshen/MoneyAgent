@@ -254,7 +254,7 @@ def main() -> None:
             print("Публичных запросов пока нет. Сначала найди заказы командой run.")
         for row in rows[:10]:
             signal = row["signal"]
-            print(f"[{row['readiness_score']:>3}/100] [{signal['status']}] {signal['title']}")
+            print(f"[привлекательность {row['attractiveness_score']:>3}/100 | готовность {row['readiness_score']:>3}/100] [{signal['status']}] {signal['title']}")
             print(f"  {signal['platform']} | {signal['source_url']}")
             if row["actions"]:
                 print(f"  Следующее действие: {row['actions'][0]}")
