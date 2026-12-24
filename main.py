@@ -19,6 +19,7 @@ def main() -> None:
     sub.add_parser("discover", help="generate research tasks without processing them")
     sub.add_parser("status", help="show current status")
     sub.add_parser("opportunities", help="show ranked earning opportunities")
+    sub.add_parser("platforms", help="show researched earning platforms and payout conditions")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -52,6 +53,19 @@ def main() -> None:
             print(f"[{label}] {name}: {detail}")
         if not all(passed for _, passed, _ in checks):
             raise SystemExit(1)
+    elif args.command == "platforms":
+        rows = store.platforms()
+        if not rows:
+            print("Площадки ещё не исследованы. Запусти run с задачей о подходящих платформах.")
+        for row in rows:
+            print(f"#{row['id']} | {row['name']} | проверено: {row['checked_date']}")
+            print(f"  {row['url']}")
+            print(f"  Доступность: {row['availability']}")
+            print(f"  Регистрация: {row['registration']}")
+            print(f"  Комиссии: {row['fees']}")
+            print(f"  Минимум вывода: {row['payout_threshold']} | сроки: {row['payout_timing']}")
+            print(f"  Ограничения: {row['restrictions']}")
+            print(f"  Источники: {row['source_urls']}")
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
