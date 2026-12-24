@@ -48,7 +48,7 @@ def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
         parser.feed(page)
         page_text = " ".join(" ".join(parser.parts).split())
         country_block = re.search(r"Open to people living in(.{0,8000}?)How to start", page_text, re.IGNORECASE)
-        if country_block and re.search(r"\\bPoland\\b", country_block.group(1), re.IGNORECASE):
+        if country_block and re.search(r"\bPoland\b", country_block.group(1), re.IGNORECASE):
             row = normalize_candidate({
                 "title": "Record short selfie videos in English",
                 "url": adwa_url,
@@ -62,6 +62,8 @@ def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
                 seen.add(adwa_url)
     except Exception:
         pass
+    if len(found) >= limit:
+        return found
     for query in QUERIES:
         remaining = max(1, min(5, limit - len(found)))
         try:
