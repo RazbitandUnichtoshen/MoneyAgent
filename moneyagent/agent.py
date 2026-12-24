@@ -13,6 +13,7 @@ from .buyer_signals import validate_buyer_signal
 from .proposals import validate_proposal, render_proposal
 from .portfolio_samples import validate_portfolio_sample, build_portfolio_sample
 from .source_registry import SourceManager
+from .adaptive_allocation import build_platform_allocation
 from .openradar import OpenRadarClient
 
 
