@@ -2,6 +2,8 @@ import sqlite3
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
+from .buyer_signals import buyer_signal_priority
+
 
 class Store:
     def __init__(self, path: Path):
@@ -339,12 +341,17 @@ class Store:
 
     def buyer_signals(self, limit: int = 50):
         with self.connect() as db:
-            return db.execute("""
-                SELECT * FROM buyer_signals
-                ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'unknown' THEN 1 ELSE 2 END,
-                         buyer_intent_score DESC, fit_score DESC, checked_date DESC
-                LIMIT ?
-            """, (limit,)).fetchall()
+            rows = db.execute("SELECT * FROM buyer_signals").fetchall()
+        ranked = []
+        for row in rows:
+            item = dict(row)
+            item["priority_score"] = buyer_signal_priority(item)
+            ranked.append(item)
+        ranked.sort(key=lambda item: (
+            item["priority_score"], item["buyer_intent_score"],
+            item["fit_score"], item["checked_date"]
+        ), reverse=True)
+        return ranked[:max(0, int(limit))]
 
     def remember(self, category: str, content: str):
         with self.connect() as db:
