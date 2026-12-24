@@ -32,6 +32,8 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
         sample = samples_by_url.get(url)
         platform = platforms_by_name.get(signal["platform"].strip().casefold())
         age = _age_days(signal.get("posted_date"), today)
+        is_openradar = "openradar" in str(signal.get("platform", "")).casefold()
+        verification_status = signal.get("verification_status", "unverified")
         platform_verified = bool(
             platform
             and platform.get("source_urls")
@@ -52,6 +54,8 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
             score = 0
         elif signal.get("status") != "open":
             score = min(score, 65)
+        if is_openradar and verification_status != "active":
+            score = min(score, 35)
         if age is not None and age > 30:
             score = round(score * (0.75 if age <= 90 else 0.45))
         score = max(0, min(100, score))
@@ -60,6 +64,10 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
         if signal.get("status") == "closed":
             actions.append("Заказ закрыт: не откликаться, оставить только для истории.")
         else:
+            if is_openradar and verification_status != "active":
+                actions.append("OpenRadar API не подтвердил активность: не готовить отклик, открыть исходную карточку и проверить вручную.")
+            elif is_openradar:
+                actions.append("OpenRadar API подтвердил активность; перед откликом ещё раз проверь исходную карточку.")
             if signal.get("status") != "open":
                 actions.append("Открыть исходное объявление и вручную подтвердить, что заказ ещё открыт.")
             if age is None:
@@ -108,6 +116,8 @@ def render_workbench(rows):
             f"## {index}. {signal['title']}",
             f"- Готовность: **{row['readiness_score']}/100** | статус: **{status}** | приоритет сигнала: {signal.get('priority_score', 0)}/100",
             f"- Площадка: {signal['platform']} | дата публикации: {signal['posted_date']}",
+            f"- Проверка актуальности: {signal.get('verification_status', 'не выполнялась')}"
+            + (f" ({signal.get('last_verified_at')})" if signal.get("last_verified_at") else ""),
             f"- Потребность: {signal['buyer_need']}",
             f"- Бюджет: {signal['budget']} | срок: {signal['deadline']}",
             f"- Исходное объявление: {signal['source_url']}",
