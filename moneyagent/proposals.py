@@ -1,5 +1,5 @@
 """Local-only proposal preparation for public buyer signals."""
-import json
+import math
 from datetime import date
 from urllib.parse import urlparse
 
@@ -34,7 +34,7 @@ def validate_proposal(item: dict, known_signal_urls, fetched_source_urls) -> dic
 
     for key in ("price_amount", "platform_fee_percent"):
         value = item.get(key)
-        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0):
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0):
             raise ValueError(key + " должен быть положительным числом или null.")
         if key == "platform_fee_percent" and value is not None and value > 100:
             raise ValueError("Комиссия должна быть от 0 до 100%.")
@@ -69,6 +69,10 @@ def validate_proposal(item: dict, known_signal_urls, fetched_source_urls) -> dic
     fee = result["platform_fee_percent"]
     amount = result["price_amount"]
     result["estimated_net"] = round(amount * (1 - fee / 100), 2) if amount is not None and fee is not None else None
+    result["hourly_gross_min"] = round(amount / result["hours_max"], 2) if amount is not None else None
+    result["hourly_gross_max"] = round(amount / result["hours_min"], 2) if amount is not None else None
+    result["hourly_net_min"] = round(result["estimated_net"] / result["hours_max"], 2) if result["estimated_net"] is not None else None
+    result["hourly_net_max"] = round(result["estimated_net"] / result["hours_min"], 2) if result["estimated_net"] is not None else None
     result["checked_date"] = date.today().isoformat()
     return result
 
@@ -78,6 +82,11 @@ def render_proposal(item: dict) -> str:
              else "Не оценена: нет подтверждённых сопоставимых цен")
     fee = f"{item['platform_fee_percent']:.2f}%" if item["platform_fee_percent"] is not None else "Неизвестна"
     net = f"{item['estimated_net']:.2f} {item['currency']}" if item["estimated_net"] is not None else "Не рассчитан"
+    hourly = "Не рассчитана"
+    if item.get("hourly_gross_min") is not None:
+        hourly = f"{item['hourly_gross_min']:.2f}–{item['hourly_gross_max']:.2f} {item['currency']}/ч"
+        if item.get("hourly_net_min") is not None:
+            hourly += f"; после комиссии {item['hourly_net_min']:.2f}–{item['hourly_net_max']:.2f} {item['currency']}/ч"
     lines = [
         "# " + item["title"], "",
         "**Исходный заказ:** " + item["signal_url"], "",
@@ -86,7 +95,7 @@ def render_proposal(item: dict) -> str:
         f"## Трудозатраты: {item['hours_min']:g}–{item['hours_max']:g} ч.",
         "Это предварительная оценка по описанию, не гарантия фактического времени.", "",
         f"## Цена: {price}", item["pricing_basis"], "",
-        f"Комиссия площадки: {fee}. Оценка после комиссии: {net}. Налоги, конвертация и прочие удержания не учтены.", "",
+        f"Комиссия площадки: {fee}. Оценка после комиссии: {net}. Оценка за час: {hourly}.",\n        "Налоги, конвертация и прочие удержания не учтены.", "",
         "## Предположения", item["assumptions"], "",
         "## Не входит в объём", item["exclusions"], "",
         "## Что уточнить",
