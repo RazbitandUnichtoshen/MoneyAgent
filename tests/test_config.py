@@ -28,6 +28,25 @@ class ConfigFeedTests(unittest.TestCase):
                 config = load_config(Path(temp))
             self.assertFalse(config.freehire_auto_refresh)
 
+    def test_openradar_and_himalayas_refresh_default_to_enabled(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("OPENRADAR_AUTO_REFRESH", None)
+                os.environ.pop("HIMALAYAS_AUTO_REFRESH", None)
+                config = load_config(Path(temp))
+            self.assertTrue(config.openradar_auto_refresh)
+            self.assertTrue(config.himalayas_auto_refresh)
+
+    def test_public_sources_can_be_disabled(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {
+                "OPENRADAR_AUTO_REFRESH": "0",
+                "HIMALAYAS_AUTO_REFRESH": "false",
+            }, clear=False):
+                config = load_config(Path(temp))
+            self.assertFalse(config.openradar_auto_refresh)
+            self.assertFalse(config.himalayas_auto_refresh)
+
     def test_missing_rss_feed_setting_defaults_to_empty(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(os.environ, {}, clear=False):
