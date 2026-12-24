@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 
 
 PLACEHOLDERS = re.compile(
-    r"(?i)\\b(todo|tbd|lorem ipsum|заполнить позже|вставить текст|пример текста|your text here)\\b"
+    r"(?i)\b(todo|tbd|lorem ipsum|заполнить позже|вставить текст|пример текста|your text here)\b"
 )
 
 
@@ -38,7 +38,7 @@ def review_product_files(files):
             findings.append({"level": "warning", "file": name, "message": "Очень короткое содержимое; проверьте полезность."})
         if PLACEHOLDERS.search(content):
             findings.append({"level": "blocker", "file": name, "message": "Обнаружен незаполненный шаблон или заглушка."})
-        normalized = re.sub(r"\\s+", " ", content).strip().casefold()
+        normalized = re.sub(r"\s+", " ", content).strip().casefold()
         if normalized in normalized_contents:
             findings.append({"level": "warning", "file": name, "message": f"Содержимое дублирует {normalized_contents[normalized]}."})
         else:
@@ -51,7 +51,7 @@ def review_product_files(files):
                 findings.append({"level": "blocker", "file": name, "message": f"Некорректный JSON: {exc.msg}."})
         elif suffix in {"csv", "tsv"}:
             try:
-                delimiter = "," if suffix == "csv" else "\\t"
+                delimiter = "," if suffix == "csv" else "\t"
                 rows = list(csv.reader(io.StringIO(content), delimiter=delimiter))
                 widths = {len(row) for row in rows if row}
                 if len(widths) > 1:
