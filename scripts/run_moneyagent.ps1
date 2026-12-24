@@ -1,9 +1,12 @@
 $ErrorActionPreference = "Stop"
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $MainScript = Join-Path $ProjectRoot "main.py"
+$Executable = Join-Path $ProjectRoot "MoneyAgent.exe"
 $LogDir = Join-Path $ProjectRoot "logs"
 $LogPath = Join-Path $LogDir "moneyagent.log"
- $Executable = Join-Path $ProjectRoot "MoneyAgent.exe"\nif (-not (Test-Path $MainScript) -and -not (Test-Path $Executable)) { throw "Не найден main.py или MoneyAgent.exe в $ProjectRoot" }
+if (-not (Test-Path $MainScript) -and -not (Test-Path $Executable)) {
+    throw "Не найден main.py или MoneyAgent.exe в $ProjectRoot"
+}
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 if (Test-Path $LogPath) {
@@ -15,7 +18,10 @@ if (Test-Path $LogPath) {
 }
 
 $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
-if (Test-Path $VenvPython) {
+if (Test-Path $Executable) {
+    $PythonExe = $Executable
+    $PythonArgs = @("--cli", "run")
+} elseif (Test-Path $VenvPython) {
     $PythonExe = $VenvPython
     $PythonArgs = @($MainScript, "run")
 } else {
