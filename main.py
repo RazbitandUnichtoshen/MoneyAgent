@@ -9,6 +9,7 @@ from moneyagent.workbench import build_workbench, render_workbench
 from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
 from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
 from moneyagent.funnel_analytics import build_funnel_analytics, render_funnel_analytics
+from moneyagent.adaptive_allocation import build_platform_allocation, render_platform_allocation
 from moneyagent.payout_analytics import calculate_payout, record_payment, payment_rows, payment_summary
 from moneyagent.quickwins import rank_routes, render_quickwins
 from moneyagent.task_hunt import discover_task_candidates, render_candidates
@@ -36,6 +37,7 @@ def main() -> None:
     sub.add_parser("quickwins", help="rank evidence-backed routes to the first payment")
     hunt = sub.add_parser("task-hunt", help="discover concrete public paid-task candidates")
     hunt.add_argument("--limit", type=int, default=15, help="maximum number of candidates (1–30)")
+    sub.add_parser("allocation", help="show adaptive research effort shares based on actual outcomes")
     profile_cmd = sub.add_parser("profile", help="show or update the local suitability profile")
     profile_sub = profile_cmd.add_subparsers(dest="profile_command", required=True)
     profile_sub.add_parser("show", help="show the local profile")
@@ -57,6 +59,7 @@ def main() -> None:
     funnel_update.add_argument("--stage", required=True, choices=STAGES)
     funnel_update.add_argument("--title", default="")
     funnel_update.add_argument("--note", default="")
+    funnel_update.add_argument("--platform", default="", help="platform name for accurate outcome attribution")
     funnel_history_cmd = funnel_sub.add_parser("history", help="show stage history for one lead")
     funnel_history_cmd.add_argument("url")
     payout_cmd = sub.add_parser("payout", help="estimate platform payouts and track actual received payments")
@@ -207,7 +210,11 @@ def main() -> None:
         rows = discover_task_candidates(PublicResearch(timeout=cfg.timeout), limit=args.limit)
         profile = load_profile(ROOT / "data" / "user_profile.json")
         rows = [score_candidate(row, profile) for row in rows]
-        rows.sort(key=lambda row: (row["known_mismatch"], -row["first_payment_score"], -(row["fit_score"] or 0)))
+        allocation = build_platform_allocation(cfg.db_path, [row["platform"] for row in rows])
+        shares = {row["platform"].casefold(): row["recommended_share"] for row in allocation["platforms"]}
+        for row in rows:
+            row["adaptive_effort_share"] = shares.get(str(row["platform"]).casefold(), 0.0)
+        rows.sort(key=lambda row: (row["known_mismatch"], -row["first_payment_score"], -row["adaptive_effort_share"], -(row["fit_score"] or 0)))
         store.save_task_candidates(rows)
         report_dir = ROOT / "reports"
         report_dir.mkdir(exist_ok=True)
@@ -215,11 +222,21 @@ def main() -> None:
         report_path.write_text(render_candidates(rows), encoding="utf-8")
         print(f"Публичный поиск: найдено кандидатов {len(rows)}; сохранено в локальную SQLite.")
         for row in rows:
-            print(f"- [{row['first_payment_score']}/100; соответствие {row['fit_score'] if row['fit_score'] is not None else 'н/д'}%, покрытие {row['profile_coverage']}%] {row['platform']} | {row['title']}")
+            print(f"- [{row['first_payment_score']}/100; соответствие {row['fit_score'] if row['fit_score'] is not None else 'н/д'}%; доля усилий {row['adaptive_effort_share']}%] {row['platform']} | {row['title']}")
             print(f"  Оплата: {row['pay']} | {row['url']}")
         print(f"Отчёт: {report_path}")
         print("Балл — прозрачная сортировка по известным условиям, не вероятность найма или выплаты.")
         print("Неизвестные требования помечены; проверь карточку и доступность в аккаунте.")
+        print("Доля усилий учитывает только вручную записанные результаты; 35% остаётся на исследование новых площадок.")
+    elif args.command == "allocation":
+        data = build_platform_allocation(cfg.db_path)
+        report = render_platform_allocation(data)
+        report_dir = ROOT / "reports"
+        report_dir.mkdir(exist_ok=True)
+        report_path = report_dir / "PLATFORM_ALLOCATION.md"
+        report_path.write_text(report, encoding="utf-8")
+        print(report)
+        print(f"Отчёт: {report_path}")
     elif args.command == "workbench":
         rows = build_workbench(
             store.buyer_signals(limit=500),
@@ -261,7 +278,7 @@ def main() -> None:
                 if row["note"]:
                     print(f"  Примечание: {row['note']}")
         elif args.funnel_command == "update":
-            update_stage(cfg.db_path, args.url, args.stage, args.title, args.note)
+            update_stage(cfg.db_path, args.url, args.stage, args.title, args.note, args.platform)
             print(f"Этап записан: {LABELS[args.stage]}. Внешние действия не выполнялись.")
         elif args.funnel_command == "history":
             for event in funnel_history(cfg.db_path, args.url):
