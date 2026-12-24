@@ -143,7 +143,6 @@ def build_platform_allocation(db_path, candidate_platforms=()) -> dict:
     # remaining 65% among known/candidate platforms using bounded outcomes.
     factors = [max(0.25, row["priority_score"] / 50) for row in result]
     total = sum(factors)
-    count = len(result)
     for row, factor in zip(result, factors):
         row["recommended_share"] = round(65 * factor / total, 1)
     # Rounding may create a small drift; platform shares must sum to 65%.
@@ -154,7 +153,7 @@ def build_platform_allocation(db_path, candidate_platforms=()) -> dict:
         "platforms": result,
         "exploration_share": 35,
         "note": (
-            "Распределение — эвристика, не прогноз дохода. 35% усилий остаются на новые направления; "
+            "Распределение — эвристика, не прогноз дохода. 35% усилий резервируются отдельно на новые направления; "
             "65% распределяются по фактическим ответам, заказам и выплатам. При малом числе откликов "
             "влияние результатов автоматически уменьшается. Валюты не суммируются между собой."
         ),
@@ -176,5 +175,7 @@ def render_platform_allocation(data: dict) -> str:
         lines.append(f"  - Надёжность выборки: {row['evidence_strength']}; записей выплат: {row['payments']}")
     if not data["platforms"]:
         lines.append("\nПока нет платформ с историей или кандидатов.")
+    if data["exploration_share"]:
+        lines.append(f"| Новые площадки (исследование) | {data['exploration_share']:.1f}% | — | — | — | — | — | — |")
     lines.extend(["", f"> {data['note']}", ""])
     return "\n".join(lines)
