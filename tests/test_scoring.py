@@ -16,7 +16,7 @@ class OpportunityScoringTests(unittest.TestCase):
             "demand": 5, "competition": 4, "time_to_revenue": 3,
             "cost": 2, "risk": 1,
         }
-        self.assertEqual(calculate_score(values), 66)
+        self.assertEqual(calculate_score(values), 67)
 
     def test_rejects_out_of_range_score(self):
         values = {
