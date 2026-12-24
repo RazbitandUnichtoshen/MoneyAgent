@@ -77,8 +77,10 @@ def build_platform_allocation(db_path, candidate_platforms=()) -> dict:
         if key not in rows:
             continue
         stage = str(event["stage"])
-        if stage in {"sent_manually", "replied", "won", "paid", "lost"}:
-            rows[key][stage].add(str(event["source_url"]))
+        stage_key = {"sent_manually": "sent", "replied": "replied",
+                     "won": "won", "paid": "paid", "lost": "lost"}.get(stage)
+        if stage_key:
+            rows[key][stage_key].add(str(event["source_url"]))
 
     for payment in payments:
         url = str(payment.get("source_url") or "")
