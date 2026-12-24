@@ -44,6 +44,7 @@ class SuitabilityTests(unittest.TestCase):
         scored = score_candidate(candidate, profile)
         self.assertEqual(scored["fit_score"], 50)
         self.assertTrue(scored["known_mismatch"])
+        self.assertEqual(scored["first_payment_score"], 0)
         self.assertEqual(scored["profile_coverage"], 40)
 
     def test_unknown_requirements_are_not_counted_as_matches(self):
