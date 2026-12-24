@@ -25,6 +25,7 @@ def main() -> None:
     exp_add = exp_sub.add_parser("add")
     exp_add.add_argument("hypothesis")
     exp_add.add_argument("--plan", default="")
+    exp_add.add_argument("--opportunity", type=int, help="link this experiment to an opportunity ID")
     exp_sub.add_parser("list")
     exp_update = exp_sub.add_parser("update")
     exp_update.add_argument("id", type=int)
@@ -57,9 +58,10 @@ def main() -> None:
             print("Оценённых направлений пока нет. Сначала выполни run.")
         for row in rows:
             confidence = ("нет", "низкая", "средняя", "высокая")[row["confidence"]]
-            print(f"#{row['id']} | {row['score']}/100 | {confidence} уверенность | {row['name']}")
+            print(f"#{row['id']} | {row['effective_score']}/100 (база {row['score']}) | {confidence} уверенность | {row['name']}")
             print(f"  {row['summary']}")
-            print(f"  Источников: {row['evidence_count']} | Следующий тест: {row['next_test']}")
+            print(f"  Источников: {row['evidence_count']} | Эксперименты: {row['experiment_wins']} выиграно / {row['experiment_losses']} неудачно")
+            print(f"  Следующий тест: {row['next_test']}")
     elif args.command == "status":
         counts = store.status_counts()
         print(
@@ -72,7 +74,7 @@ def main() -> None:
             print(f"#{row['id']} [{row['status']}] {row['title']}")
     elif args.command == "experiment":
         if args.experiment_command == "add":
-            print(f"Эксперимент #{store.add_experiment(args.hypothesis, args.plan)} записан.")
+            print(f"Эксперимент #{store.add_experiment(args.hypothesis, args.plan, args.opportunity)} записан.")
         elif args.experiment_command == "list":
             rows = store.experiments()
             if not rows:
@@ -82,6 +84,7 @@ def main() -> None:
                 if row["plan"]: print(f"  План: {row['plan']}")
                 if row["result"]: print(f"  Результат: {row['result']}")
                 if row["lesson"]: print(f"  Вывод: {row['lesson']}")
+                if row["opportunity_name"]: print(f"  Направление: {row['opportunity_name']}")
         elif args.experiment_command == "update":
             store.update_experiment(args.id, args.status, args.result, args.lesson)
             print(f"Эксперимент #{args.id} обновлён.")
