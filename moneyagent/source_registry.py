@@ -55,11 +55,36 @@ class SourceManager:
                     self._write_report("OPENRADAR_GIGS.md", render_openradar_report(items))
                     results[spec.name] = {"items": items, "new_items": new_items}
                 elif spec.name == "himalayas":
-                    items = HimalayasClient(timeout=getattr(self.config, "timeout", 12)).search_contracts(
-                        country="PL", limit=20
+                    client = HimalayasClient(timeout=getattr(self.config, "timeout", 12))
+                    candidates = client.search_contracts(country="PL", limit=20)
+                    items, rejected = [], []
+                    for candidate in candidates:
+                        try:
+                            check = client.verify_job(candidate)
+                        except Exception as exc:
+                            rejected.append({
+                                "title": candidate.get("title", "Без названия"),
+                                "url": candidate.get("url", ""),
+                                "status": "error",
+                                "note": type(exc).__name__,
+                            })
+                            continue
+                        if check["status"] == "open" and check.get("job"):
+                            items.append(check["job"])
+                        else:
+                            rejected.append({
+                                "title": candidate.get("title", "Без названия"),
+                                "url": candidate.get("url", ""),
+                                "status": check["status"],
+                                "note": check.get("note", ""),
+                            })
+                    self._write_report(
+                        "HIMALAYAS_CONTRACTS.md",
+                        render_himalayas_report(items, rejected=rejected),
                     )
-                    self._write_report("HIMALAYAS_CONTRACTS.md", render_himalayas_report(items))
-                    results[spec.name] = {"items": items, "new_items": []}
+                    results[spec.name] = {
+                        "items": items, "new_items": [], "rejected": rejected,
+                    }
                 elif spec.name == "freehire":
                     items = FreeHireClient(timeout=getattr(self.config, "timeout", 12)).search(limit=20)
                     self._write_report("FREEHIRE_REMOTE_JOBS.md", render_freehire_report(items))
