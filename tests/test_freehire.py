@@ -1,6 +1,7 @@
 import io
 import json
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from moneyagent.freehire import FreeHireClient, normalize_job, render_report
@@ -77,7 +78,8 @@ class FreeHireTests(unittest.TestCase):
 
     def test_search_uses_bounded_remote_eu_freelance_contract_filters(self):
         opener = FakeOpener({"data": [sample_job()], "meta": {"total": 1}})
-        jobs = FreeHireClient(opener=opener).search(limit=99)
+        with patch("moneyagent.freehire._validate_public_url", side_effect=lambda url: url):
+            jobs = FreeHireClient(opener=opener).search(limit=99)
         query = parse_qs(urlparse(opener.request.full_url).query)
         self.assertEqual(len(jobs), 1)
         self.assertEqual(query["work_mode"], ["remote"])
@@ -93,15 +95,17 @@ class FreeHireTests(unittest.TestCase):
             "data": [sample_job()],
             "meta": {"ignored_params": [{"param": "employment_type"}]},
         })
-        with self.assertRaisesRegex(ValueError, "employment_type"):
-            FreeHireClient(opener=opener).search()
+        with patch("moneyagent.freehire._validate_public_url", side_effect=lambda url: url):
+            with self.assertRaisesRegex(ValueError, "employment_type"):
+                FreeHireClient(opener=opener).search()
 
     def test_deduplicates_jobs_and_skips_malformed_records(self):
         opener = FakeOpener({
             "data": [sample_job(), sample_job(), {"title": "No slug"}],
             "meta": {},
         })
-        jobs = FreeHireClient(opener=opener).search()
+        with patch("moneyagent.freehire._validate_public_url", side_effect=lambda url: url):
+            jobs = FreeHireClient(opener=opener).search()
         self.assertEqual(len(jobs), 1)
 
     def test_report_distinguishes_vacancies_from_buyer_orders(self):
