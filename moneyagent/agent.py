@@ -8,6 +8,7 @@ from .research import PublicResearch
 from .scoring import validate_opportunity
 from .platforms import validate_platform
 from .product_factory import build_product, validate_product_files
+from .product_demand import validate_product_demand
 from .product_review import validate_listing_draft
 from .buyer_signals import validate_buyer_signal
 from .proposals import validate_proposal, render_proposal
@@ -47,6 +48,7 @@ SYSTEM = """Ты — MoneyAgent. Твой характер: голодный д�
     "audience": "Для кого предназначено",
     "draft": "Краткое описание или основной текст материала",
     "files": [{"name": "guide.md", "content": "Полное содержимое файла"}],
+    "demand_signal_urls": ["Точные URL минимум двух сохранённых открытых запросов покупателей"],
     "listing": {"title": "Название", "short_description": "Краткое описание", "description": "Полное описание", "category": "Категория", "tags": ["тег"], "price_guidance": "Обоснованный ориентир или Неизвестно", "platform": "Площадка или Не выбрана", "requirements_checklist": ["Проверить правила"], "source_urls": []},
     "owner_steps": "Что владельцу останется сделать вручную",
     "risks": "Ограничения и что нужно проверить"
@@ -495,6 +497,9 @@ class MoneyAgent:
                     "Если создаёшь цифровой продукт, не ограничивайся планом: верни action_package типа product_outline "
                     "и массив files из 1–12 полностью заполненных текстовых файлов. Каждый объект files содержит "
                     "только name и content; используй .md, .txt, .csv, .tsv, .html или .json. "
+                    "Создавай цифровой продукт только если минимум два независимых сохранённых открытых сигнала "
+                    "покупательского спроса подтверждают эту потребность; приложи их точные URL в demand_signal_urls. "
+                    "Если такого спроса нет, не выдумывай продукт — подготовь услугу/предложение под конкретный заказ. "
                     "Создай законченный полезный продукт, а не заглушки; не используй чужой защищённый контент. "
                     "Файлы будут сохранены локально и не будут запускаться или публиковаться. "
                     "Также подготовь listing: готовый черновик карточки товара с названием, кратким и полным описанием, "
@@ -564,6 +569,9 @@ class MoneyAgent:
                                         action_package["files"] = validate_product_files(package["files"])
                                         action_package["listing"] = validate_listing_draft(
                                             package["listing"], {source["url"] for source in sources}
+                                        )
+                                        action_package["demand_evidence"] = validate_product_demand(
+                                            package.get("demand_signal_urls"), known_signals, minimum=2
                                         )
                         raw_signals = parsed.get("buyer_signals", [])
                         if isinstance(raw_signals, list):
@@ -685,6 +693,7 @@ class MoneyAgent:
                             self.root, task["id"], stamp, action_package["title"], action_package["files"],
                             listing=action_package.get("listing"),
                             allowed_source_urls={source["url"] for source in sources},
+                            demand_evidence=action_package.get("demand_evidence"),
                         )
                         with report_path.open("a", encoding="utf-8") as report:
                             report.write(
@@ -693,6 +702,7 @@ class MoneyAgent:
                                 f"блокирующих замечаний: {product['blockers']}; "
                                 f"предупреждений: {product['warnings']}).\n"
                                 f"Карточка товара: {product['path']}/LISTING_DRAFT.md\n"
+                                f"Основание спроса: {product['path']}/DEMAND_EVIDENCE.md\n"
                                 f"Проверка качества: {product['path']}/QUALITY_REPORT.md\n"
                             )
                 if saved_portfolio_samples:
