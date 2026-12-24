@@ -226,6 +226,41 @@ class PlannerTests(unittest.TestCase):
         reports = list((self.root / "reports").glob("*.md"))
         self.assertTrue(any("Подготовленный материал" in p.read_text(encoding="utf-8") for p in reports))
 
+    def test_run_builds_complete_digital_product_bundle(self):
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return []
+
+        package = {
+            "type": "product_outline",
+            "title": "Набор шаблонов для авторов",
+            "platform": "Не выбрана",
+            "audience": "Небольшие авторы",
+            "draft": "Готовый набор календаря и инструкций для планирования публикаций.",
+            "files": [
+                {"name": "START_HERE.md", "content": "# Начало работы\\n\\nИнструкция по использованию набора."},
+                {"name": "calendar.csv", "content": "date,topic,status\\n2027-01-01,Example,planned"},
+            ],
+            "owner_steps": "Проверить содержимое и вручную выбрать площадку.",
+            "risks": "Проверить спрос, лицензии и требования площадки.",
+        }
+        self.agent.llm = FakeLLM(json.dumps({
+            "report": "Подготовлен законченный цифровой продукт.",
+            "opportunity": None,
+            "action_package": package,
+        }, ensure_ascii=False))
+        self.agent.researcher = FakeResearch()
+        self.store.add_task("Создать цифровой продукт для авторов")
+        self.agent.run_once()
+
+        bundles = list((self.root / "reports" / "products").iterdir())
+        self.assertEqual(len(bundles), 1)
+        self.assertTrue((bundles[0] / "START_HERE.md").exists())
+        self.assertTrue((bundles[0] / "calendar.csv").exists())
+        self.assertTrue((bundles[0] / "PRODUCT_INFO.md").exists())
+        report = next((self.root / "reports").glob("*.md")).read_text(encoding="utf-8")
+        self.assertIn("Полный комплект цифрового продукта", report)
+
     def test_daily_limit_is_respected(self):
         for index in range(4):
             self.store.add_task("Автоматическая задача номер " + str(index), origin="auto")
