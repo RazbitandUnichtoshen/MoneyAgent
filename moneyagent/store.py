@@ -87,6 +87,25 @@ class Store:
                 CREATE TABLE IF NOT EXISTS agent_state (
                     key TEXT PRIMARY KEY, value TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS source_registry (
+                    name TEXT PRIMARY KEY, kind TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    min_interval_seconds INTEGER NOT NULL DEFAULT 3600,
+                    last_attempt_at TEXT, last_success_at TEXT,
+                    last_error TEXT NOT NULL DEFAULT '',
+                    items_last_run INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS source_seen_items (
+                    source_name TEXT NOT NULL,
+                    external_id TEXT NOT NULL,
+                    source_url TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    first_seen_at TEXT NOT NULL,
+                    last_seen_at TEXT NOT NULL,
+                    PRIMARY KEY(source_name, external_id)
+                );
             """)
             experiment_columns = {row["name"] for row in db.execute("PRAGMA table_info(experiments)")}
             if "opportunity_id" not in experiment_columns:
@@ -96,19 +115,124 @@ class Store:
                 db.execute("ALTER TABLE tasks ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'")
             if "attempts" not in columns:
                 db.execute("ALTER TABLE tasks ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
+            if "source_item_url" not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN source_item_url TEXT")
+
+    def register_source(self, name: str, kind: str, min_interval_seconds: int, enabled: bool = True):
+        now = self.now()
+        interval = max(300, min(int(min_interval_seconds), 7 * 86400))
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO source_registry(name,kind,enabled,min_interval_seconds,updated_at)
+                VALUES(?,?,?,?,?)
+                ON CONFLICT(name) DO UPDATE SET
+                    kind=excluded.kind, enabled=excluded.enabled,
+                    min_interval_seconds=excluded.min_interval_seconds,
+                    updated_at=excluded.updated_at
+            """, (name, kind, int(bool(enabled)), interval, now))
+
+    def source_registry(self):
+        with self.connect() as db:
+            return [dict(row) for row in db.execute(
+                "SELECT * FROM source_registry ORDER BY name"
+            ).fetchall()]
+
+    def source_due(self, name: str, now=None) -> bool:
+        now = now or datetime.now(timezone.utc)
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM source_registry WHERE name=?", (name,)).fetchone()
+        if row is None or not row["enabled"]:
+            return False
+        if not row["last_attempt_at"]:
+            return True
+        try:
+            last = datetime.fromisoformat(row["last_attempt_at"])
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            return True
+        return now - last >= timedelta(seconds=row["min_interval_seconds"])
+
+    def start_source_run(self, name: str):
+        now = self.now()
+        with self.connect() as db:
+            db.execute(
+                "UPDATE source_registry SET last_attempt_at=?,last_error='',updated_at=? WHERE name=?",
+                (now, now, name),
+            )
+
+    def finish_source_run(self, name: str, success: bool, item_count: int = 0, error: str = ""):
+        now = self.now()
+        safe_error = str(error)[:120] if error else ""
+        with self.connect() as db:
+            if success:
+                db.execute("""
+                    UPDATE source_registry SET last_success_at=?,last_error='',
+                    items_last_run=?,updated_at=? WHERE name=?
+                """, (now, max(0, int(item_count)), now, name))
+            else:
+                db.execute("""
+                    UPDATE source_registry SET last_error=?,items_last_run=0,
+                    updated_at=? WHERE name=?
+                """, (safe_error, now, name))
+
+    def remember_source_items(self, source_name: str, items: list[dict]) -> list[dict]:
+        """Deduplicate by source ID; seed the first snapshot without mass task creation."""
+        now = self.now()
+        fresh = []
+        with self.connect() as db:
+            existing_count = db.execute(
+                "SELECT COUNT(*) AS n FROM source_seen_items WHERE source_name=?",
+                (source_name,),
+            ).fetchone()["n"]
+            for item in items:
+                external_id = str(item.get("id") or item.get("url") or "").strip()[:300]
+                source_url = str(item.get("url") or "").strip()[:2048]
+                title = str(item.get("title") or "Без названия").strip()[:300]
+                if not external_id or not source_url:
+                    continue
+                payload = json.dumps(item, ensure_ascii=False)
+                cursor = db.execute("""
+                    INSERT OR IGNORE INTO source_seen_items(
+                        source_name,external_id,source_url,title,payload_json,first_seen_at,last_seen_at
+                    ) VALUES(?,?,?,?,?,?,?)
+                """, (source_name, external_id, source_url, title, payload, now, now))
+                if cursor.rowcount and existing_count:
+                    fresh.append(item)
+                if not cursor.rowcount:
+                    db.execute("""
+                        UPDATE source_seen_items SET last_seen_at=?,payload_json=?,title=?
+                        WHERE source_name=? AND external_id=?
+                    """, (now, payload, title, source_name, external_id))
+        return fresh
+
+    def source_item(self, source_name: str, source_url: str):
+        with self.connect() as db:
+            row = db.execute("""
+                SELECT payload_json FROM source_seen_items
+                WHERE source_name=? AND source_url=?
+            """, (source_name, source_url)).fetchone()
+        if not row:
+            return None
+        try:
+            return json.loads(row["payload_json"])
+        except (TypeError, json.JSONDecodeError):
+            return None
 
     @staticmethod
     def now():
         return datetime.now(timezone.utc).isoformat()
 
-    def add_task(self, title: str, origin: str = "manual") -> int:
+    def add_task(self, title: str, origin: str = "manual", source_item_url=None) -> int:
         title = title.strip()
         if not title:
             raise ValueError("Название задачи не может быть пустым.")
         now = self.now()
         with self.connect() as db:
-            cur = db.execute("INSERT INTO tasks(title,created_at,updated_at,origin) VALUES(?,?,?,?)",
-                             (title, now, now, origin))
+            cur = db.execute(
+                "INSERT INTO tasks(title,created_at,updated_at,origin,source_item_url) VALUES(?,?,?,?,?)",
+                (title, now, now, origin, source_item_url),
+            )
             return int(cur.lastrowid)
 
     def pending(self, limit: int):
