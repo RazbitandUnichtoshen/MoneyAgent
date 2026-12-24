@@ -37,6 +37,10 @@ def save_profile(path: Path, updates: dict[str, Any]) -> dict[str, Any]:
         if value is not None:
             profile[key] = value
     profile["country"] = str(profile.get("country") or "").strip()
+    if profile.get("hours_per_week") is not None and not 0 <= float(profile["hours_per_week"]) <= 168:
+        raise ValueError("hours_per_week must be between 0 and 168")
+    if profile.get("local_years") is not None and not 0 <= float(profile["local_years"]) <= 100:
+        raise ValueError("local_years must be between 0 and 100")
     profile["english_level"] = str(profile.get("english_level") or "unknown").lower()
     profile["payout_methods"] = sorted({
         str(value).strip().lower() for value in profile.get("payout_methods", [])
@@ -90,7 +94,7 @@ def score_candidate(candidate: dict, profile: dict) -> dict:
         payout_clarity = 15
     elif "paid" in pay_text or "оплач" in pay_text:
         payout_clarity = 8
-    payout_speed = 5
+    payout_speed = 0
     payout_text = str(candidate.get("payout_timing", "")).lower()
     if any(token in payout_text for token in ("3 working days", "3 рабочих дня", "within 3 days")):
         payout_speed = 20
@@ -106,7 +110,7 @@ def score_candidate(candidate: dict, profile: dict) -> dict:
         friction = 12
     elif opportunity == "microtask":
         friction = 18
-    fit_component = round((fit if fit is not None else 35) * 0.4)
+    fit_component = round((fit or 0) * 0.4)
     first_payment = max(0, min(100, fit_component + payout_clarity + payout_speed + access + friction))
     reasons = [explanation for _, explanation in checks]
     if mismatch:
