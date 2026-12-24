@@ -43,12 +43,6 @@ def build_funnel_analytics(db_path) -> dict:
         if stamp is not None and (url, stage) not in first_seen:
             first_seen[(url, stage)] = stamp
 
-    paid_durations = []
-    for url in reached["paid"]:
-        start, finish = first_seen.get((url, "discovered")), first_seen.get((url, "paid"))
-        if start and finish and finish >= start:
-            paid_durations.append((finish - start).total_seconds() / 86400)
-
     payment_urls = {p["source_url"] for p in payments if p["source_url"]}
     linked_payments = [p for p in payments if p["source_url"]]
     linked_leads = len({p["source_url"] for p in linked_payments})
@@ -60,6 +54,13 @@ def build_funnel_analytics(db_path) -> dict:
         stamp = _parse_time(payment["paid_at"])
         if stamp is not None and (url, "paid") not in first_seen:
             first_seen[(url, "paid")] = stamp
+
+    paid_durations = []
+    for url in reached["paid"]:
+        start, finish = first_seen.get((url, "discovered")), first_seen.get((url, "paid"))
+        if start and finish and finish >= start:
+            paid_durations.append((finish - start).total_seconds() / 86400)
+
     current = {}
     for lead in leads:
         current[lead["stage"]] = current.get(lead["stage"], 0) + 1
