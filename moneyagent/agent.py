@@ -298,9 +298,9 @@ class MoneyAgent:
                         f"- **{p['name']}** — {p['availability']}; комиссии: {p['fees']}; "
                         f"вывод: {p['payout_threshold']}; сроки: {p['payout_timing']}; "
                         f"проверено: {p['checked_date']}. Источники: "
-                        + ", ".join(p["source_urls"]) + "\\n"
+                        + ", ".join(p["source_urls"]) + "\n"
                         for p in saved_platforms
-                    ) + "\\n" if saved_platforms else "")
+                    ) + "\n" if saved_platforms else "")
                     + f"## Источники\n\n{source_section or 'Источники не получены.'}",
                     encoding="utf-8",
                 )
