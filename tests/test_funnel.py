@@ -29,6 +29,14 @@ class FunnelTests(unittest.TestCase):
         update_stage(self.db, self.url, "sent_manually", platform="uTest")
         self.assertEqual(list_funnel(self.db)[0]["platform"], "uTest")
 
+    def test_sync_backfills_platform_without_overwriting_stage(self):
+        sync_leads(self.db, [{"source_url": self.url, "title": "Audit"}], [])
+        update_stage(self.db, self.url, "sent_manually")
+        sync_leads(self.db, [{"source_url": self.url, "title": "Audit", "platform": "Adwa"}], [])
+        row = list_funnel(self.db)[0]
+        self.assertEqual(row["stage"], "sent_manually")
+        self.assertEqual(row["platform"], "Adwa")
+
     def test_sync_marks_existing_proposal(self):
         sync_leads(self.db, [{"source_url": self.url, "title": "Audit"}],
                    [{"signal_url": self.url}])
