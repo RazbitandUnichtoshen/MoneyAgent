@@ -23,7 +23,7 @@ def build_workbench(signals, proposals, portfolio_samples, platforms, today=None
     today = today or date.today()
     proposals_by_url = {item["signal_url"]: item for item in proposals}
     samples_by_url = {item["signal_url"]: item for item in portfolio_samples}
-    platforms_by_name = {item["name"].strip().casefold(): item for item in platforms}
+    platforms_by_name = {item["name"].strip().casefold(): dict(item) for item in platforms}
     rows = []
 
     for signal in signals:
