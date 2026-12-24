@@ -31,6 +31,18 @@ class Store:
                     created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
                     result TEXT NOT NULL DEFAULT '', lesson TEXT NOT NULL DEFAULT ''
                 );
+                CREATE TABLE IF NOT EXISTS opportunities (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    summary TEXT NOT NULL,
+                    demand REAL NOT NULL, competition REAL NOT NULL,
+                    time_to_revenue REAL NOT NULL, cost REAL NOT NULL, risk REAL NOT NULL,
+                    score INTEGER NOT NULL, confidence INTEGER NOT NULL,
+                    evidence_count INTEGER NOT NULL, next_test TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'candidate',
+                    source_task_id INTEGER,
+                    updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS agent_state (
                     key TEXT PRIMARY KEY, value TEXT NOT NULL
                 );
@@ -182,6 +194,37 @@ class Store:
             cur = db.execute("UPDATE experiments SET " + ", ".join(fields) + " WHERE id=?", values)
             if cur.rowcount == 0:
                 raise ValueError(f"Эксперимент #{experiment_id} не найден.")
+
+
+    def save_opportunity(self, item: dict, source_task_id=None):
+        now = self.now()
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO opportunities(
+                    name,summary,demand,competition,time_to_revenue,cost,risk,
+                    score,confidence,evidence_count,next_test,source_task_id,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(name) DO UPDATE SET
+                    summary=excluded.summary, demand=excluded.demand,
+                    competition=excluded.competition, time_to_revenue=excluded.time_to_revenue,
+                    cost=excluded.cost, risk=excluded.risk, score=excluded.score,
+                    confidence=excluded.confidence, evidence_count=excluded.evidence_count,
+                    next_test=excluded.next_test, source_task_id=excluded.source_task_id,
+                    updated_at=excluded.updated_at
+            """, (
+                item["name"], item["summary"], item["demand"], item["competition"],
+                item["time_to_revenue"], item["cost"], item["risk"], item["score"],
+                item["confidence"], item["evidence_count"], item["next_test"],
+                source_task_id, now,
+            ))
+
+    def opportunities(self, limit: int = 20):
+        with self.connect() as db:
+            return db.execute("""
+                SELECT * FROM opportunities
+                ORDER BY score DESC, confidence DESC, evidence_count DESC, updated_at DESC
+                LIMIT ?
+            """, (limit,)).fetchall()
 
     def remember(self, category: str, content: str):
         with self.connect() as db:
