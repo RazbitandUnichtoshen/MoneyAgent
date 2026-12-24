@@ -8,6 +8,7 @@ class TaskHuntTests(unittest.TestCase):
         self.assertEqual(row["status"], "possibly_open")
         self.assertIsNone(normalize_candidate({"title":"bad","url":"https://evil.example/task"}))
         self.assertIsNone(normalize_candidate({"title":"bad","url":"http://utest.com/projects/1"}))
+        self.assertIsNone(normalize_candidate({"title":"wrong source","url":"https://www.oneforma.com/projects/"}))
 
     def test_marks_archived_listings_closed(self):
         row = normalize_candidate({"title":"Archived test","url":"https://utest.com/projects/abc","snippet":"No longer recruiting"})
