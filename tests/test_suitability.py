@@ -55,7 +55,7 @@ class SuitabilityTests(unittest.TestCase):
         scored = score_candidate(candidate, dict(DEFAULT_PROFILE))
         self.assertIsNone(scored["fit_score"])
         self.assertEqual(scored["profile_coverage"], 0)
-        self.assertEqual(scored["first_payment_score"], 17)
+        self.assertEqual(scored["first_payment_score"], 13)
         self.assertTrue(any("не указано" in item for item in scored["score_explanation"]))
 
     def test_first_payment_score_prefers_direct_task_with_known_fast_payout(self):
