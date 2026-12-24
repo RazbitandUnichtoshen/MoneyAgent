@@ -126,7 +126,7 @@ class Desktop:
                 self.root.after(0, lambda value=output, ok=(result.returncode == 0): self.done(label, value, ok))
             except Exception as exc:
                 message = str(exc)
-                self.root.after(0, lambda value=message: self.done(label, "Ошибка: " + value))
+                self.root.after(0, lambda value=message: self.done(label, "Ошибка: " + value, False))
         threading.Thread(target=work, daemon=True).start()
 
     def done(self, label, output, success=True):
@@ -155,7 +155,7 @@ class Desktop:
                 self.root.after(0, lambda value=output, ok=(result.returncode == 0): self.done("Установка Ollama", value, ok))
             except Exception as exc:
                 message = str(exc)
-                self.root.after(0, lambda value=message: self.done("Установка Ollama", "Ошибка: " + value))
+                self.root.after(0, lambda value=message: self.done("Установка Ollama", "Ошибка: " + value, False))
         threading.Thread(target=work, daemon=True).start()
 
     def doctor(self):
@@ -179,10 +179,10 @@ class Desktop:
                 output = (result.stdout or "") + (result.stderr or "")
                 if result.returncode:
                     output += f"\nОшибка установки, код {result.returncode}."
-                self.root.after(0, lambda value=output: self.done("Почасовой запуск", value))
+                self.root.after(0, lambda value=output, ok=(result.returncode == 0): self.done("Почасовой запуск", value, ok))
             except Exception as exc:
                 message = str(exc)
-                self.root.after(0, lambda value=message: self.done("Почасовой запуск", "Ошибка: " + value))
+                self.root.after(0, lambda value=message: self.done("Почасовой запуск", "Ошибка: " + value, False))
         threading.Thread(target=work, daemon=True).start()
 
     def open(self, path):
