@@ -57,6 +57,26 @@ class WorkbenchTests(unittest.TestCase):
         self.assertLessEqual(row["readiness_score"], 65)
         self.assertIn("подтвердить", " ".join(row["actions"]))
 
+    def test_accepts_sqlite_row_platform_records(self):
+        import sqlite3
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("""
+            CREATE TABLE platform (
+                name TEXT, availability TEXT, fees TEXT,
+                payout_threshold TEXT, payout_timing TEXT, source_urls TEXT
+            )
+        """)
+        connection.execute(
+            "INSERT INTO platform VALUES(?,?,?,?,?,?)",
+            ("Example", "Available", "10%", "20 EUR", "Weekly", "https://example.com/fees"),
+        )
+        platform_row = connection.execute("SELECT * FROM platform").fetchone()
+        rows = build_workbench([self.signal], [self.proposal], [self.sample], [platform_row],
+                               today=date(2026, 12, 24))
+        self.assertTrue(rows[0]["platform_verified"])
+        connection.close()
+
     def test_report_is_standalone_and_discloses_limits(self):
         rows = build_workbench([self.signal], [], [], [], today=date(2026, 12, 24))
         report = render_workbench(rows)
