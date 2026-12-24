@@ -32,6 +32,34 @@ class TaskHuntTests(unittest.TestCase):
         denied = discover_task_candidates(FakeResearch("<h2>Open to people living in</h2><li>Kenya</li><h2>How to start</h2>"))
         self.assertEqual(denied, [])
 
+    def test_additional_sources_require_page_evidence(self):
+        from moneyagent.task_hunt import _discover_additional_pages
+        class FakeResearch:
+            pages = {
+                "https://www.oneforma.com/projects/": "<h1>30 Open Projects</h1><p>Delivery Text Message Collection available in Poland</p><p>Local Maps Search Evaluator Poland 10 hr per week paid per hour</p>",
+                "https://freelancer.ypai.ai/jobs/openings/data-contributor-pl": "<h1>Data Collection Contributor</h1><p>Applications open Remote Poland PLN 44-95 per hour Paid after approved work</p>",
+                "https://jobs.lever.co/rws/9af75c17-9cfc-47db-9d4e-317235ef5a61": "<h1>Search Engine Evaluator - Polish (Poland)</h1><p>Gmail 11 USD per hour 5 hours per week</p>",
+            }
+            def _get(self, url): return self.pages[url]
+        rows = _discover_additional_pages(FakeResearch())
+        self.assertEqual(len(rows), 4)
+        self.assertIn("talent_pool_application", [row["opportunity_type"] for row in rows])
+        self.assertIn("contract_role", [row["opportunity_type"] for row in rows])
+        yp = next(row for row in rows if row["platform"] == "YPAI")
+        self.assertIn("not guaranteed", yp["requirements"])
+        self.assertIn("Poland", yp["region"])
+
+    def test_additional_sources_do_not_infer_when_country_or_pay_missing(self):
+        from moneyagent.task_hunt import _discover_additional_pages
+        class FakeResearch:
+            def _get(self, url):
+                if "oneforma" in url:
+                    return "<h1>30 Open Projects</h1><p>Delivery Text Message Collection</p>"
+                if "ypai" in url:
+                    return "<p>Applications open Remote Poland Paid after approved work</p>"
+                return "<p>Search Engine Evaluator - Polish (Poland) Gmail</p>"
+        self.assertEqual(_discover_additional_pages(FakeResearch()), [])
+
     def test_report_discloses_search_limitations(self):
         report = render_candidates([])
         self.assertIn("не подтверждение доступности", report)
