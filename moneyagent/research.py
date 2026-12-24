@@ -8,6 +8,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 import ipaddress
 import re
 import socket
+import xml.etree.ElementTree as ET
 
 USER_AGENT = "MoneyAgentResearch/0.1 (personal research; respectful low-volume requests)"
 SEARCH_URL = "https://html.duckduckgo.com/html/"
@@ -128,6 +129,70 @@ def _read_limited(response, limit=MAX_PAGE_BYTES):
     return data.decode(charset, errors="replace")
 
 
+
+def _local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].split(":")[-1].lower()
+
+
+def parse_rss_feed(xml_text: str, limit: int = 20):
+    """Parse RSS 2.0 or Atom entries without resolving external XML entities."""
+    if not isinstance(xml_text, str) or not xml_text.strip():
+        return []
+    if re.search(r"<!\s*(DOCTYPE|ENTITY)", xml_text, flags=re.IGNORECASE):
+        raise ValueError("DTD и XML-сущности в RSS запрещены.")
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        raise ValueError("Некорректный RSS/Atom XML.") from exc
+
+    root_name = _local_name(root.tag)
+    if root_name == "rss":
+        containers = [node for node in root.iter() if _local_name(node.tag) == "channel"]
+        entries = [child for container in containers for child in list(container)
+                   if _local_name(child.tag) == "item"]
+    elif root_name == "feed":
+        entries = [child for child in list(root) if _local_name(child.tag) == "entry"]
+    else:
+        raise ValueError("Поддерживаются только RSS 2.0 и Atom.")
+
+    def child_text(entry, names):
+        for child in list(entry):
+            if _local_name(child.tag) in names:
+                value = "".join(child.itertext()).strip()
+                if value:
+                    return value
+        return ""
+
+    result = []
+    for entry in entries[:max(0, min(int(limit), 50))]:
+        title = child_text(entry, {"title"})
+        link = ""
+        for child in list(entry):
+            if _local_name(child.tag) != "link":
+                continue
+            href = child.attrib.get("href", "").strip()
+            rel = child.attrib.get("rel", "alternate").strip().lower()
+            text_value = "".join(child.itertext()).strip()
+            if href and rel in ("", "alternate"):
+                link = href
+                break
+            if text_value and not link:
+                link = text_value
+        description = child_text(entry, {"description", "summary", "encoded", "content"})
+        published = child_text(entry, {"pubdate", "published", "updated", "date"})
+        if not title or not link:
+            continue
+        text_parser = _TextParser()
+        text_parser.feed(description)
+        clean_text = re.sub(r"\s+", " ", " ".join(text_parser.parts)).strip()
+        result.append({
+            "title": title[:300], "url": link[:2048],
+            "snippet": clean_text[:1000], "text": clean_text[:20_000],
+            "published": published[:100],
+        })
+    return result
+
+
 class PublicResearch:
     def __init__(self, timeout: int = TIMEOUT):
         self.timeout = timeout
@@ -141,6 +206,55 @@ class PublicResearch:
             if response.headers.get_content_type() not in ("text/html", "application/xhtml+xml"):
                 raise ValueError("Источник не является HTML-страницей.")
             return _read_limited(response)
+
+    def _get_feed(self, url: str) -> str:
+        """Fetch a user-configured feed; never expose or log the feed URL."""
+        safe_url = _validate_public_url(url)
+        request = Request(
+            safe_url,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml",
+            },
+        )
+        with self.opener.open(request, timeout=self.timeout) as response:
+            _validate_public_url(response.geturl())
+            content_type = response.headers.get_content_type()
+            if content_type not in ("application/rss+xml", "application/atom+xml",
+                                    "application/xml", "text/xml", "text/plain"):
+                raise ValueError("Источник не является RSS/Atom XML.")
+            return _read_limited(response, limit=500_000)
+
+    def research_feeds(self, feed_urls, limit: int = 3):
+        """Read configured RSS/Atom feeds and normalize public listing URLs."""
+        results = []
+        seen = set()
+        remaining = max(0, min(int(limit), 10))
+        for feed_url in list(feed_urls or [])[:5]:
+            if remaining <= 0:
+                break
+            try:
+                xml_text = self._get_feed(feed_url)
+                entries = parse_rss_feed(xml_text, limit=min(remaining * 3, 30))
+            except (OSError, URLError, HTTPError, ValueError, TimeoutError):
+                continue
+            for entry in entries:
+                try:
+                    url = _validate_public_url(entry["url"])
+                except ValueError:
+                    continue
+                if url in seen:
+                    continue
+                seen.add(url)
+                results.append({
+                    "title": entry["title"], "url": url,
+                    "snippet": entry["snippet"], "text": entry["text"],
+                    "published": entry["published"], "source_type": "rss",
+                })
+                remaining -= 1
+                if remaining <= 0:
+                    break
+        return results
 
     @staticmethod
     def _unwrap_result_url(url: str) -> str:
