@@ -44,6 +44,16 @@ class PlannerTests(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    def test_agent_has_hungry_but_bounded_mission(self):
+        from moneyagent.agent import SYSTEM, PLANNER_SYSTEM
+
+        self.assertIn("голодный до результата охотник", SYSTEM)
+        self.assertIn("кратчайший реалистичный путь к первой оплате", SYSTEM)
+        self.assertIn("не нарушать закон", SYSTEM)
+        self.assertIn("не трать деньги", SYSTEM)
+        self.assertIn("настойчивый и изобретательный", PLANNER_SYSTEM)
+        self.assertIn("не застревай на одной нише", PLANNER_SYSTEM)
+
     def test_planner_adds_bounded_research_tasks(self):
         self.agent.llm = FakeLLM(json.dumps([
             "Изучить спрос на оформление карточек товаров для небольших магазинов",
