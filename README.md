@@ -10,35 +10,79 @@
 - Очередь, память и журнал экспериментов хранятся локально в SQLite.
 - Временные сбои задач автоматически повторяются до трёх попыток; после этого задача получает статус error.
 
-## Установка
-1. Установить Python 3.10+ и Ollama.
-2. Скачать модель: `ollama pull qwen2.5:7b`.
-3. Скопировать `.env.example` в `.env`.
-4. Выполнить `py main.py init`.
-5. Проверить окружение: `py main.py doctor`.
-6. Запустить: `py main.py run`.
+## Установка на Windows 10
+
+1. Установи **Python 3.10 или новее**: https://www.python.org/downloads/windows/
+   Во время установки включи опцию добавления Python в PATH.
+2. Установи **Ollama для Windows**: https://ollama.com/download/windows
+3. Скачай этот репозиторий через GitHub → Code → Download ZIP и распакуй его, например, в `C:\\MoneyAgent`.
+4. Открой PowerShell в папке проекта.
+5. Если PowerShell запрещает запуск локального скрипта, разреши его только для текущего окна:
+   `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`
+6. Запусти установщик:
+   `./scripts/setup_windows.ps1`
+
+Установщик создаёт локальное виртуальное окружение `.venv`, копирует шаблон `.env.example` в локальный `.env`, инициализирует базу и запускает тесты. Он не устанавливает системные программы и не включает почасовой запуск автоматически.
+
+### Подготовка локальной модели
+
+После установки Ollama открой PowerShell и выполни:
+
+```powershell
+ollama pull qwen2.5:7b
+```
+
+Затем вернись в папку проекта и проверь всё:
+
+```powershell
+.\\.venv\\Scripts\\python.exe main.py doctor
+```
+
+Если проверка модели прошла, запусти агента:
+
+```powershell
+.\\.venv\\Scripts\\python.exe main.py run
+```
+
+Если модель не помещается в доступную память компьютера, можно выбрать более компактную модель, поддерживаемую Ollama, и указать её имя в файле `.env` в строке `OLLAMA_MODEL=`.
 
 ## Автономный цикл
-Когда очередь пуста, команда `run` просит локальную модель придумать до двух исследовательских задач на основе стратегии, заметок, экспериментов и недавней истории. Ограничения: пауза 6 часов, максимум 4 автоматически созданных задачи в сутки и 2 за один план. `py main.py discover` запускает планировщик вручную.
+
+Когда очередь пуста, команда `run` просит локальную модель придумать до двух исследовательских задач на основе стратегии, заметок, экспериментов и недавней истории. Ограничения: пауза 6 часов, максимум 4 автоматически созданных задачи в сутки и 2 за один план. `discover` запускает планировщик вручную.
 
 ## Команды
-- `py main.py init`
-- `py main.py add "описание задачи"`
-- `py main.py discover`
-- `py main.py run`
-- `py main.py status`
-- `py main.py doctor`
-- `py main.py experiment add "гипотеза" --plan "план проверки"`
-- `py main.py experiment list`
-- `py main.py experiment update ID --status running --result "результат" --lesson "вывод"`
-- `py -m unittest discover -s tests`
+
+Все команды запускаются из папки проекта через виртуальное окружение:
+
+- `.\\.venv\\Scripts\\python.exe main.py init`
+- `.\\.venv\\Scripts\\python.exe main.py add "описание задачи"`
+- `.\\.venv\\Scripts\\python.exe main.py discover`
+- `.\\.venv\\Scripts\\python.exe main.py run`
+- `.\\.venv\\Scripts\\python.exe main.py status`
+- `.\\.venv\\Scripts\\python.exe main.py doctor`
+- `.\\.venv\\Scripts\\python.exe main.py experiment add "гипотеза" --plan "план проверки"`
+- `.\\.venv\\Scripts\\python.exe main.py experiment list`
+- `.\\.venv\\Scripts\\python.exe main.py experiment update ID --status running --result "результат" --lesson "вывод"`
+- `.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v`
 
 ## Почасовой запуск Windows
-После ручной проверки выполни в PowerShell:
-`powershell -ExecutionPolicy Bypass -File .\\scripts\\install_hourly_task.ps1`
-Задача создаётся для текущего пользователя без повышения прав. Удаление: `Unregister-ScheduledTask -TaskName "MoneyAgent Hourly" -Confirm:$false`.
+
+Сначала убедись, что ручная команда `doctor` проходит и `run` работает. Затем в PowerShell из папки проекта:
+
+```powershell
+./scripts/install_hourly_task.ps1
+```
+
+Задача создаётся для текущего пользователя без повышения прав. Если проект установлен через скрипт выше, планировщик использует его виртуальное окружение. Журнал: `logs\\moneyagent.log`.
+
+Удаление задачи:
+
+```powershell
+Unregister-ScheduledTask -TaskName "MoneyAgent Hourly" -Confirm:$false
+```
 
 ## Безопасность и приватность
+
 - Локальная база, отчёты, журналы и `.env` не публикуются в Git.
 - `.env.example` содержит только шаблонные настройки без ключей.
 - Агент читает только публичные страницы, не использует логины/cookies и не обходит ограничения.
