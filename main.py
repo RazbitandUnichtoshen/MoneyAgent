@@ -229,7 +229,9 @@ def main() -> None:
         print("Неизвестные требования помечены; проверь карточку и доступность в аккаунте.")
         print("Доля усилий учитывает только вручную записанные результаты; 35% остаётся на исследование новых площадок.")
     elif args.command == "allocation":
-        data = build_platform_allocation(cfg.db_path)
+        known_platforms = [row.get("platform", "") for row in store.task_candidates(limit=500)]
+        known_platforms.extend(row["name"] for row in store.platforms(limit=500))
+        data = build_platform_allocation(cfg.db_path, known_platforms)
         report = render_platform_allocation(data)
         report_dir = ROOT / "reports"
         report_dir.mkdir(exist_ok=True)
