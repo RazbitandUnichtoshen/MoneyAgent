@@ -68,6 +68,8 @@ class SuitabilityTests(unittest.TestCase):
                                      status="applications_open_not_work_guaranteed",
                                      payout_timing="After approved work"),
                                dict(DEFAULT_PROFILE))
+        self.assertEqual(direct["first_payment_score"], 100)
+        self.assertEqual(pool["first_payment_score"], 73)
         self.assertGreater(direct["first_payment_score"], pool["first_payment_score"])
 
     def test_profile_report_does_not_expose_extra_data(self):
