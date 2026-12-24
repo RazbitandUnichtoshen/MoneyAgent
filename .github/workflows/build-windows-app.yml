@@ -9,6 +9,7 @@ on:
       - "moneyagent/**"
       - "scripts/**"
       - ".env.example"
+      - "FIRST_START.txt"
       - "requirements.txt"
       - ".github/workflows/build-windows-app.yml"
 
@@ -54,7 +55,7 @@ jobs:
           Copy-Item "scripts/install_ollama_and_model.ps1" "package/MoneyAgent/scripts/"
           Copy-Item "FIRST_START.txt" "package/MoneyAgent/FIRST_START.txt"
           Compress-Archive -Path "package/MoneyAgent" -DestinationPath "MoneyAgent-Windows-x64.zip" -Force
-          python -c "import zipfile; z=zipfile.ZipFile('MoneyAgent-Windows-x64.zip'); n=next(p for p in z.namelist() if p.endswith('FIRST_START.txt')); s=z.read(n).decode('utf-8-sig'); assert '\\u041f\\u0415\\u0420\\u0412\\u042b\\u0419 \\u0417\\u0410\\u041f\\u0423\\u0421\\u041a' in s"
+          python -c "import zipfile; z=zipfile.ZipFile('MoneyAgent-Windows-x64.zip'); n=next(p for p in z.namelist() if p.endswith('FIRST_START.txt')); s=z.read(n).decode('utf-8-sig'); assert '\u041f\u0415\u0420\u0412\u042b\u0419 \u0417\u0410\u041f\u0423\u0421\u041a' in s"
       - uses: actions/upload-artifact@v4
         with:
           name: MoneyAgent-Windows-x64
