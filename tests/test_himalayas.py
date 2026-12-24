@@ -1,6 +1,7 @@
 import json
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
 from moneyagent.himalayas import HimalayasClient, normalize_job, render_report
@@ -53,6 +54,51 @@ class FakeOpener:
 
 
 class HimalayasTests(unittest.TestCase):
+    def test_rejects_timezone_restrictions_without_poland_standard_offset(self):
+        with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
+            with self.assertRaises(ValueError):
+                normalize_job(sample_job(timezoneRestrictions=[-5, 2]))
+            worldwide = normalize_job(sample_job(timezoneRestrictions=[]))
+        self.assertEqual(worldwide["timezone_restrictions"], [])
+
+    def test_normalizes_expiry_date_to_utc_iso(self):
+        with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
+            job = normalize_job(sample_job())
+        self.assertTrue(job["expiry_date"].endswith("+00:00"))
+
+    def test_verify_job_uses_documented_single_job_api_and_refreshes_record(self):
+        payload = {"job": sample_job(description="<p>Fresh description</p>")}
+        opener = FakeOpener(payload)
+        with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
+            result = HimalayasClient(opener=opener).verify_job(normalize_job(sample_job()))
+        self.assertEqual(result["status"], "open")
+        self.assertIn("Fresh description", result["job"]["description"])
+        self.assertIn("/jobs/api/companies/example-company/jobs/python-contractor",
+                      opener.request.full_url)
+
+    def test_verify_job_marks_http_410_closed(self):
+        class ClosedOpener:
+            def open(self, request, timeout):
+                raise HTTPError(request.full_url, 410, "Gone", {}, None)
+        with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
+            result = HimalayasClient(opener=ClosedOpener()).verify_job(normalize_job(sample_job()))
+        self.assertEqual(result["status"], "closed")
+
+    def test_verify_job_treats_http_404_as_not_found(self):
+        class MissingOpener:
+            def open(self, request, timeout):
+                raise HTTPError(request.full_url, 404, "Not found", {}, None)
+        with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
+            result = HimalayasClient(opener=MissingOpener()).verify_job(normalize_job(sample_job()))
+        self.assertEqual(result["status"], "not_found")
+
+    def test_verify_job_rejects_non_himalayas_links(self):
+        job = normalize_job(sample_job())
+        job["url"] = "https://evil.example/companies/example-company/jobs/python-contractor"
+        with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
+            with self.assertRaises(ValueError):
+                HimalayasClient(opener=FakeOpener({"job": sample_job()})).verify_job(job)
+
     def test_normalizes_contractor_and_sanitizes_description(self):
         with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
             job = normalize_job(sample_job())
