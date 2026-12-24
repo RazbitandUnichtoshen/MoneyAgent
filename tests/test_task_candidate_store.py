@@ -4,6 +4,19 @@ from pathlib import Path
 from moneyagent.store import Store
 
 class TaskCandidateStoreTests(unittest.TestCase):
+    def test_multiple_projects_on_same_page_are_kept_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "db.sqlite")
+            store.initialize()
+            url = "https://www.oneforma.com/projects/"
+            items = [
+                {"platform":"OneForma","title":"Delivery Text Message Collection","url":url,"status":"candidate"},
+                {"platform":"OneForma","title":"Local Maps Search Evaluator","url":url,"status":"candidate"},
+            ]
+            self.assertEqual(store.save_task_candidates(items), 2)
+            rows = store.task_candidates()
+            self.assertEqual({row["title"] for row in rows}, {item["title"] for item in items})
+
     def test_candidates_upsert_and_persist(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = Store(Path(tmp) / "db.sqlite")
