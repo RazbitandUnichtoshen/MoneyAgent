@@ -47,7 +47,27 @@ SYSTEM = """Ты — MoneyAgent. Твой характер: голодный д�
     "owner_steps": "Что владельцу останется сделать вручную",
     "risks": "Ограничения и что нужно проверить"
   },
-  "proposals": [\n    {\n      "signal_url": "Точный URL сохранённого запроса покупателя",\n      "title": "Название персонализированного предложения",\n      "scope": "Точное понимание задачи и предлагаемого объёма",\n      "deliverables": ["Конкретный результат 1"],\n      "hours_min": 2,\n      "hours_max": 4,\n      "price_amount": null,\n      "currency": "EUR",\n      "pricing_basis": "Почему цена неизвестна или как она подтверждена сопоставимыми публичными источниками",\n      "platform_fee_percent": null,\n      "assumptions": "Что предполагается до уточнения",\n      "exclusions": "Что не входит в оценку",\n      "client_questions": ["Уточнить исходные материалы"],\n      "proposal_text": "Черновик отклика без выдуманного опыта и обещаний",\n      "confidence": 1,\n      "source_urls": []\n    }\n  ],\n  "buyer_signals": [
+  "proposals": [
+    {
+      "signal_url": "Точный URL сохранённого запроса покупателя",
+      "title": "Название персонализированного предложения",
+      "scope": "Точное понимание задачи и предлагаемого объёма",
+      "deliverables": ["Конкретный результат 1"],
+      "hours_min": 2,
+      "hours_max": 4,
+      "price_amount": null,
+      "currency": "EUR",
+      "pricing_basis": "Почему цена неизвестна или как она подтверждена сопоставимыми публичными источниками",
+      "platform_fee_percent": null,
+      "assumptions": "Что предполагается до уточнения",
+      "exclusions": "Что не входит в оценку",
+      "client_questions": ["Уточнить исходные материалы"],
+      "proposal_text": "Черновик отклика без выдуманного опыта и обещаний",
+      "confidence": 1,
+      "source_urls": []
+    }
+  ],
+  "buyer_signals": [
     {
       "title": "Краткое название публичного запроса",
       "platform": "Источник/площадка",
@@ -396,13 +416,13 @@ class MoneyAgent:
                         f"  Источник: {s['source_url']}\n"
                         for s in saved_buyer_signals
                     ) + "\n" if saved_buyer_signals else "")
-                    + ("## Подготовленные предложения\\n\\n" + "".join(
+                    + ("## Подготовленные предложения\n\n" + "".join(
                         f"- **{p['title']}** — {p['hours_min']:g}–{p['hours_max']:g} ч.; "
                         f"цена: {p['price_amount'] if p['price_amount'] is not None else 'не оценена'} "
                         f"{p['currency']}; комиссия: {p['platform_fee_percent'] if p['platform_fee_percent'] is not None else 'неизвестна'}; "
-                        f"уверенность: {p['confidence']}/3.\\n"
+                        f"уверенность: {p['confidence']}/3.\n"
                         for p in saved_proposals
-                    ) + "\\n" if saved_proposals else "")
+                    ) + "\n" if saved_proposals else "")
                     + ("## Подходящие площадки\n\n" + "".join(
                         f"- **{p['name']}** — {p['availability']}; комиссии: {p['fees']}; "
                         f"вывод: {p['payout_threshold']}; сроки: {p['payout_timing']}; "
