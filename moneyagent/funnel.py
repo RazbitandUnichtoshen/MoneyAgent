@@ -66,11 +66,17 @@ def sync_leads(db_path, signals, proposals) -> int:
             if not url:
                 continue
             stage = "proposal_prepared" if url in proposal_urls else "discovered"
+            platform = str(signal.get("platform", "")).strip()[:120]
+            if platform:
+                db.execute(
+                    "UPDATE earning_funnel SET platform=? WHERE source_url=? AND platform=''",
+                    (platform, url),
+                )
             cur = db.execute("""
                 INSERT OR IGNORE INTO earning_funnel
                 (source_url,title,stage,note,created_at,updated_at,platform)
                 VALUES(?,?,?,?,?,?,?)
-            """, (url, title[:300], stage, "", now, now, str(signal.get("platform", "")).strip()[:120]))
+            """, (url, title[:300], stage, "", now, now, platform))
             if cur.rowcount:
                 db.execute("""
                     INSERT INTO earning_funnel_events(source_url,stage,note,created_at)
