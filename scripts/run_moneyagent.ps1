@@ -3,7 +3,7 @@ $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $MainScript = Join-Path $ProjectRoot "main.py"
 $LogDir = Join-Path $ProjectRoot "logs"
 $LogPath = Join-Path $LogDir "moneyagent.log"
-if (-not (Test-Path $MainScript)) { throw "main.py не найден: $MainScript" }
+ $Executable = Join-Path $ProjectRoot "MoneyAgent.exe"\nif (-not (Test-Path $MainScript) -and -not (Test-Path $Executable)) { throw "Не найден main.py или MoneyAgent.exe в $ProjectRoot" }
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 if (Test-Path $LogPath) {
