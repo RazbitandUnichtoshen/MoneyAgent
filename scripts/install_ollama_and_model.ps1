@@ -36,7 +36,8 @@ if ($OllamaCommand) {
         throw "Подпись установщика Ollama недействительна. Установка отменена."
     }
     Write-Output "Запускаю установщик Ollama..."
-    $Process = Start-Process -FilePath $Installer -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES" -PassThru -Wait
+    $Process = Start-Process -FilePath $Installer -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES" -PassThru
+    $Process.WaitForExit()
     Remove-Item $Installer -Force -ErrorAction SilentlyContinue
     if ($Process.ExitCode -ne 0) { throw "Установщик Ollama завершился с кодом $($Process.ExitCode)." }
     $OllamaCommand = Get-Command ollama -ErrorAction SilentlyContinue
