@@ -14,15 +14,23 @@ class ProductFactoryTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_builds_reviewable_product_bundle(self):
+        demand = [{
+            "title": "Need a calendar template", "platform": "Board A",
+            "buyer_need": "Reusable calendar", "budget": "€20",
+            "posted_date": "2026-12-20", "buyer_intent_score": 4,
+            "fit_score": 4, "source_url": "https://buyer.example/request/1",
+        }]
         result = build_product(self.root, 7, "20261224-120000", "Шаблоны контента", [
             {"name": "README.md", "content": "# Набор шаблонов\n\nОписание продукта."},
             {"name": "calendar.csv", "content": "date,topic\n2027-01-01,Example"},
-        ])
+        ], demand_evidence=demand)
         folder = self.root / result["path"]
         self.assertEqual(result["file_count"], 2)
         self.assertTrue((folder / "README.md").exists())
         self.assertTrue((folder / "calendar.csv").exists())
         self.assertTrue((folder / "PRODUCT_INFO.md").exists())
+        self.assertTrue((folder / "DEMAND_EVIDENCE.md").exists())
+        self.assertIn("buyer.example/request/1", (folder / "DEMAND_EVIDENCE.md").read_text(encoding="utf-8"))
         self.assertTrue((folder / "QUALITY_REPORT.md").exists())
         self.assertIn("не публиковалось", (folder / "PRODUCT_INFO.md").read_text(encoding="utf-8"))
 
