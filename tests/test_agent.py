@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from types import SimpleNamespace
 
 from moneyagent.agent import MoneyAgent
@@ -43,6 +44,25 @@ class PlannerTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+    def test_new_openradar_gigs_become_deduplicated_source_tasks(self):
+        item = {
+            "id": "radar-new-1",
+            "url": "https://example.com/gigs/1",
+            "title": "Create a spreadsheet automation",
+        }
+        old = {"id": "radar-old", "url": "https://example.com/gigs/old", "title": "Old"}
+        self.store.remember_source_items("openradar", [old])
+        self.store.remember_source_items("openradar", [old, item])
+        with patch.object(self.agent.source_manager, "refresh", return_value={
+            "openradar": {"new_items": [item]}
+        }):
+            self.agent.refresh_sources()
+        task = self.store.claim_pending(1)[0]
+        self.assertEqual(task["origin"], "source")
+        self.assertEqual(task["source_item_url"], item["url"])
+        self.assertIn(item["title"], task["title"])
+        self.assertEqual(self.store.source_item("openradar", item["url"])["id"], item["id"])
 
     def test_freehire_refresh_writes_separate_report_without_running_tasks(self):
         from unittest.mock import patch
