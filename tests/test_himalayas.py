@@ -61,6 +61,13 @@ class HimalayasTests(unittest.TestCase):
             worldwide = normalize_job(sample_job(timezoneRestrictions=[]))
         self.assertEqual(worldwide["timezone_restrictions"], [])
 
+    def test_rejects_malformed_country_and_timezone_restrictions(self):
+        with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
+            with self.assertRaises(ValueError):
+                normalize_job(sample_job(locationRestrictions=None))
+            with self.assertRaises(ValueError):
+                normalize_job(sample_job(timezoneRestrictions=None))
+
     def test_normalizes_expiry_date_to_utc_iso(self):
         with patch("moneyagent.himalayas._validate_public_url", side_effect=lambda url: url):
             job = normalize_job(sample_job())
