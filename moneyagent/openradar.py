@@ -75,7 +75,8 @@ class OpenRadarClient:
             "type": "gig",
             "workplace": "remote",
             "sort": "new",
-            "exclude_flags": "channel_ad,digest,mlm,outstaff,mystery_shopper",
+            "min_score": "45",
+            "exclude_flags: "channel_ad,digest,mlm,outstaff,mystery_shopper",
             "limit": str(limit),
         }
         _validate_public_url(API_URL)
