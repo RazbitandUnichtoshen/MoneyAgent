@@ -30,6 +30,7 @@ def cli_mode():
 class Desktop:
     def __init__(self, root):
         self.root, self.process = root, None
+        self.process_log_handle = None
         root.title("MoneyAgent")
         root.geometry("760x540")
         root.minsize(620, 440)
@@ -89,6 +90,7 @@ class Desktop:
             return
         LOGS.mkdir(exist_ok=True)
         f = RUN_LOG.open("a", encoding="utf-8")
+        self.process_log_handle = f
         f.write(f"\n===== GUI START {datetime.now().astimezone().isoformat()} =====\n")
         f.flush()
         try:
@@ -100,6 +102,7 @@ class Desktop:
             self.show("Цикл запущен. Подробный вывод записывается в logs\\moneyagent.log.")
         except Exception as exc:
             f.close()
+            self.process_log_handle = None
             messagebox.showerror("Ошибка запуска", str(exc))
 
     def stop(self):
@@ -120,14 +123,14 @@ class Desktop:
                 output = (result.stdout or "") + (result.stderr or "")
                 if result.returncode:
                     output += f"\nКоманда завершилась с кодом {result.returncode}."
-                self.root.after(0, lambda value=output: self.done(label, value))
+                self.root.after(0, lambda value=output, ok=(result.returncode == 0): self.done(label, value, ok))
             except Exception as exc:
                 message = str(exc)
                 self.root.after(0, lambda value=message: self.done(label, "Ошибка: " + value))
         threading.Thread(target=work, daemon=True).start()
 
-    def done(self, label, output):
-        self.status.set(label + (" — готово" if not output.startswith("Ошибка:") else " — ошибка"))
+    def done(self, label, output, success=True):
+        self.status.set(label + (" — готово" if success else " — ошибка"))
         self.show(output or "Готово.")
 
     def install_ollama(self):
@@ -148,8 +151,8 @@ class Desktop:
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 output = (result.stdout or "") + (result.stderr or "")
                 if result.returncode:
-                    output += f"\\nУстановка завершилась с кодом {result.returncode}."
-                self.root.after(0, lambda value=output: self.done("Установка Ollama", value))
+                    output += f"\nУстановка завершилась с кодом {result.returncode}."
+                self.root.after(0, lambda value=output, ok=(result.returncode == 0): self.done("Установка Ollama", value, ok))
             except Exception as exc:
                 message = str(exc)
                 self.root.after(0, lambda value=message: self.done("Установка Ollama", "Ошибка: " + value))
@@ -203,6 +206,9 @@ class Desktop:
             else:
                 self.status.set(f"Цикл завершён, код {code}.")
                 self.process = None
+                if self.process_log_handle:
+                    self.process_log_handle.close()
+                    self.process_log_handle = None
                 try:
                     self.show(RUN_LOG.read_text(encoding="utf-8", errors="replace")[-12000:])
                 except OSError:
