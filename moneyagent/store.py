@@ -109,6 +109,12 @@ class Store:
                     last_seen_at TEXT NOT NULL,
                     PRIMARY KEY(source_name, external_id)
                 );
+                CREATE TABLE IF NOT EXISTS task_candidates (
+                    source_url TEXT PRIMARY KEY, platform TEXT NOT NULL,
+                    title TEXT NOT NULL, status TEXT NOT NULL,
+                    payload_json TEXT NOT NULL, first_seen_at TEXT NOT NULL,
+                    last_seen_at TEXT NOT NULL
+                );
             """)
             experiment_columns = {row["name"] for row in db.execute("PRAGMA table_info(experiments)")}
             if "opportunity_id" not in experiment_columns:
@@ -127,6 +133,41 @@ class Store:
                 db.execute("ALTER TABLE buyer_signals ADD COLUMN verification_note TEXT NOT NULL DEFAULT ''")
             if "last_verified_at" not in signal_columns:
                 db.execute("ALTER TABLE buyer_signals ADD COLUMN last_verified_at TEXT")
+
+    def save_task_candidates(self, items: list[dict]) -> int:
+        now = self.now()
+        saved = 0
+        with self.connect() as db:
+            for item in items:
+                url = str(item.get("url") or "").strip()
+                title = str(item.get("title") or "").strip()
+                if not url or not title:
+                    continue
+                payload = json.dumps(item, ensure_ascii=False)
+                cursor = db.execute("""
+                    INSERT INTO task_candidates(source_url,platform,title,status,payload_json,first_seen_at,last_seen_at)
+                    VALUES(?,?,?,?,?,?,?)
+                    ON CONFLICT(source_url) DO UPDATE SET
+                        platform=excluded.platform,title=excluded.title,status=excluded.status,
+                        payload_json=excluded.payload_json,last_seen_at=excluded.last_seen_at
+                """, (url, str(item.get("platform") or ""), title,
+                      str(item.get("status") or "candidate"), payload, now, now))
+                saved += 1
+        return saved
+
+    def task_candidates(self, limit: int = 100) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT payload_json FROM task_candidates ORDER BY last_seen_at DESC LIMIT ?",
+                (max(1, min(int(limit), 500)),),
+            ).fetchall()
+        result = []
+        for row in rows:
+            try:
+                result.append(json.loads(row["payload_json"]))
+            except (TypeError, json.JSONDecodeError):
+                continue
+        return result
 
     def register_source(self, name: str, kind: str, min_interval_seconds: int, enabled: bool = True):
         now = self.now()
