@@ -271,6 +271,21 @@ class MoneyAgent:
                     sources = []
                     research_status = f"Поиск не удался: {type(research_error).__name__}: {research_error}"
 
+                feed_urls = getattr(self.config, "buyer_rss_feeds", ())
+                feed_reader = getattr(self.researcher, "research_feeds", None)
+                if feed_urls and callable(feed_reader):
+                    try:
+                        feed_sources = feed_reader(feed_urls, limit=3)
+                        known_urls = {source["url"] for source in sources}
+                        for feed_source in feed_sources:
+                            if feed_source["url"] not in known_urls:
+                                sources.append(feed_source)
+                                known_urls.add(feed_source["url"])
+                        research_status += f"; RSS/Atom: {len(feed_sources)}"
+                    except Exception as feed_error:
+                        # Feed URLs may contain private tokens: never include them in logs or reports.
+                        research_status += f"; RSS/Atom: ошибка {type(feed_error).__name__}"
+
                 source_text = ""
                 source_section = ""
                 for index, source in enumerate(sources, 1):
