@@ -564,15 +564,19 @@ class MoneyAgent:
                                         and 30 <= len(package["draft"]) <= 24000):
                                     action_package = {key: package[key].strip() for key in required}
                                     if package["type"] == "product_outline":
-                                        if not isinstance(package.get("files"), list) or not isinstance(package.get("listing"), dict):
-                                            raise ValueError("Для цифрового продукта нужны files и listing.")
-                                        action_package["files"] = validate_product_files(package["files"])
-                                        action_package["listing"] = validate_listing_draft(
-                                            package["listing"], {source["url"] for source in sources}
-                                        )
-                                        action_package["demand_evidence"] = validate_product_demand(
-                                            package.get("demand_signal_urls"), known_signals, minimum=2
-                                        )
+                                        try:
+                                            if not isinstance(package.get("files"), list) or not isinstance(package.get("listing"), dict):
+                                                raise ValueError("Для цифрового продукта нужны files и listing.")
+                                            action_package["files"] = validate_product_files(package["files"])
+                                            action_package["listing"] = validate_listing_draft(
+                                                package["listing"], {source["url"] for source in sources}
+                                            )
+                                            action_package["demand_evidence"] = validate_product_demand(
+                                                package.get("demand_signal_urls"), known_signals, minimum=2
+                                            )
+                                        except (ValueError, TypeError) as product_error:
+                                            action_package = None
+                                            result += f"\\n\\nЦифровой продукт отклонён проверкой спроса или качества: {product_error}"
                         raw_signals = parsed.get("buyer_signals", [])
                         if isinstance(raw_signals, list):
                             for raw_signal in raw_signals[:10]:
