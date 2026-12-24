@@ -380,6 +380,51 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(self.agent.llm.calls, 0)
 
 
+    def test_run_uses_configured_rss_feed_without_leaking_private_feed_url(self):
+        class FakeResearch:
+            def research(self, query, limit=3):
+                return []
+
+            def research_feeds(self, feed_urls, limit=3):
+                self.received = feed_urls
+                return [{
+                    "title": "RSS buyer request",
+                    "url": "https://example.com/jobs/rss-7",
+                    "snippet": "Buyer needs a short translation.",
+                    "text": "Public feed entry: translate a short product guide. Budget unknown.",
+                    "published": "2026-12-24",
+                    "source_type": "rss",
+                }]
+
+        signal = {
+            "title": "Short translation request", "platform": "Example RSS",
+            "buyer_need": "Translate a short product guide.",
+            "signal_type": "job_post", "budget": "Unknown", "deadline": "Unknown",
+            "posted_date": "2026-12-24", "status": "open", "buyer_intent_score": 4,
+            "fit_score": 5, "confidence": 2, "rationale": "Specific deliverable in feed entry.",
+            "next_step": "Open the public listing and verify it is active.",
+            "source_url": "https://example.com/jobs/rss-7",
+        }
+        private_feed_url = "https://example.com/private-feed?token=do-not-leak"
+        self.agent.config.buyer_rss_feeds = (private_feed_url,)
+        research = FakeResearch()
+        self.agent.researcher = research
+        self.agent.llm = FakeLLM(json.dumps({
+            "report": "Найден запрос из RSS.",
+            "opportunity": None, "action_package": None,
+            "buyer_signals": [signal],
+        }, ensure_ascii=False))
+        self.store.add_task("Проверить RSS-запросы на перевод")
+        self.agent.run_once()
+
+        self.assertEqual(research.received, (private_feed_url,))
+        self.assertEqual(len(self.store.buyer_signals()), 1)
+        report = next((self.root / "reports").glob("*.md")).read_text(encoding="utf-8")
+        self.assertIn("RSS/Atom: 1", report)
+        self.assertIn(signal["source_url"], report)
+        self.assertNotIn(private_feed_url, report)
+        self.assertNotIn("do-not-leak", report)
+
     def test_run_builds_portfolio_sample_linked_to_saved_signal_and_proposal(self):
         class FakeResearch:
             def research(self, query, limit=3):
