@@ -19,6 +19,10 @@ SYSTEM = """Ты — MoneyAgent. Твой характер: голодный д�
 Не предлагай мошенничество, спам, манипуляции, обход защит, фальшивые отзывы, кражу данных
 или рискованные схемы. Не трать деньги и не действуй от имени владельца без разрешения.
 Не обещай доход. Разделяй подтверждённые факты, гипотезы и неизвестное.
+Не ограничивайся анализом: если найден реалистичный путь, подготовь готовый к проверке материал
+(action_package) — текст предложения услуги, структуру портфолио, образец цифрового продукта
+или пошаговый план выхода на площадку. Делай полезную работу самостоятельно и сохраняй черновики
+локально. Никогда не публикуй, не отправляй, не регистрируй и не принимай заказы без одобрения владельца.
 Не предлагай спам, обман, обход правил платформ, фальшивые отзывы или выдачу себя за другого.
 Только исследуй и готовь планы: никаких сообщений, публикаций, регистраций, заказов, платежей.
 Не проси пароли, токены, платёжные данные или доступ к личным аккаунтам.
@@ -27,6 +31,15 @@ SYSTEM = """Ты — MoneyAgent. Твой характер: голодный д�
 Верни только JSON-объект без Markdown:
 {
   "report": "Краткий анализ: вывод, конкретные шаги, неизвестное и требуется ли одобрение владельца",
+  "action_package": null ИЛИ {
+    "type": "offer ИЛИ portfolio_sample ИЛИ product_outline ИЛИ execution_checklist",
+    "title": "Название подготовленного материала",
+    "platform": "Подходящая площадка или Не выбрана",
+    "audience": "Для кого предназначено",
+    "draft": "Полный текст или содержимое материала",
+    "owner_steps": "Что владельцу останется сделать вручную",
+    "risks": "Ограничения и что нужно проверить"
+  },
   "opportunity": null ИЛИ {
     "name": "Короткое название направления",
     "summary": "Что продаётся и кому",
@@ -128,7 +141,9 @@ class MoneyAgent:
             "Для каждой задачи укажи в формулировке конкретный вопрос, который приблизит к первой выручке. "
             "Будь настойчивым и изобретательным, но не путай смелость с нарушением закона или правил. "
             "Каждая задача должна быть выполнимой кабинетно по открытым источникам и не требовать контакта с людьми. "
-            "Не создавай эксперименты и не выполняй действия — только исследовательские задачи."
+            "Не создавай эксперименты и не выполняй внешние действия — только исследовательские задачи. " +
+            "Когда найдёшь подходящую возможность, ставь задачи так, чтобы агент мог подготовить " +
+            "реальный черновик предложения, образец работы или цифрового продукта, а не только отчёт."
         )
         try:
             raw = self.llm.ask(PLANNER_SYSTEM, prompt)
@@ -214,11 +229,20 @@ class MoneyAgent:
                     raise RuntimeError("Модель вернула пустой ответ.")
                 result = raw_result
                 opportunity = None
+                action_package = None
                 try:
                     payload = raw_result.replace("```json", "").replace("```", "").strip()
                     parsed = json.loads(payload)
                     if isinstance(parsed, dict) and isinstance(parsed.get("report"), str):
                         result = parsed["report"].strip()
+                        package = parsed.get("action_package")
+                        if isinstance(package, dict):
+                            required = ("type", "title", "platform", "audience", "draft", "owner_steps", "risks")
+                            if all(isinstance(package.get(key), str) for key in required):
+                                allowed_types = {"offer", "portfolio_sample", "product_outline", "execution_checklist"}
+                                if (package["type"] in allowed_types and 3 <= len(package["title"]) <= 140
+                                        and 30 <= len(package["draft"]) <= 24000):
+                                    action_package = {key: package[key].strip() for key in required}
                         if parsed.get("opportunity") is not None:
                             opportunity = validate_opportunity(parsed["opportunity"])
                             self.store.save_opportunity(opportunity, source_task_id=task["id"])
@@ -242,6 +266,23 @@ class MoneyAgent:
                     + f"## Источники\n\n{source_section or 'Источники не получены.'}",
                     encoding="utf-8",
                 )
+                if action_package:
+                    drafts = reports / "drafts"
+                    drafts.mkdir(exist_ok=True)
+                    draft_title = re.sub(r"[^a-zA-Zа-яА-Я0-9_-]+", "-", action_package["title"])[:40].strip("-") or "draft"
+                    draft_path = drafts / f"{task['id']}-{stamp}-{draft_title}.md"
+                    draft_path.write_text(
+                        f"# {action_package['title']}\n\n"
+                        f"Тип: {action_package['type']}\n"
+                        f"Площадка: {action_package['platform']}\n"
+                        f"Аудитория: {action_package['audience']}\n\n"
+                        f"## Черновик\n\n{action_package['draft']}\n\n"
+                        f"## Что должен сделать владелец\n\n{action_package['owner_steps']}\n\n"
+                        f"## Риски и проверки\n\n{action_package['risks']}\n",
+                        encoding="utf-8",
+                    )
+                    with report_path.open("a", encoding="utf-8") as report:
+                        report.write(f"\n\n## Подготовленный материал\n\nЧерновик: {draft_path.relative_to(self.root)}\n")
                 self.store.finish(task["id"], str(report_path.relative_to(self.root)))
                 print(f"Готово: {report_path}")
             except Exception as exc:
