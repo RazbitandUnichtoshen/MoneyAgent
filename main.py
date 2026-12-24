@@ -11,6 +11,7 @@ from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_fun
 from moneyagent.payout_analytics import calculate_payout, record_payment, payment_rows, payment_summary
 from moneyagent.quickwins import rank_routes, render_quickwins
 from moneyagent.task_hunt import discover_task_candidates, render_candidates
+from moneyagent.suitability import load_profile, save_profile, score_candidate, render_profile
 from moneyagent.research import PublicResearch
 
 ROOT = Path(__file__).resolve().parent
@@ -34,6 +35,18 @@ def main() -> None:
     sub.add_parser("quickwins", help="rank evidence-backed routes to the first payment")
     hunt = sub.add_parser("task-hunt", help="discover concrete public paid-task candidates")
     hunt.add_argument("--limit", type=int, default=15, help="maximum number of candidates (1–30)")
+    profile_cmd = sub.add_parser("profile", help="show or update the local suitability profile")
+    profile_sub = profile_cmd.add_subparsers(dest="profile_command", required=True)
+    profile_sub.add_parser("show", help="show the local profile")
+    profile_set = profile_sub.add_parser("set", help="update only the profile fields you specify")
+    profile_set.add_argument("--country")
+    profile_set.add_argument("--english-level", choices=("unknown", "none", "basic", "intermediate", "advanced", "native"))
+    profile_set.add_argument("--smartphone", choices=("yes", "no"))
+    profile_set.add_argument("--computer", choices=("yes", "no"))
+    profile_set.add_argument("--age-18-plus", choices=("yes", "no"))
+    profile_set.add_argument("--hours-per-week", type=float)
+    profile_set.add_argument("--local-years", type=float)
+    profile_set.add_argument("--payout-methods", help="comma-separated: paypal, wise, payoneer, bank, sepa, usdc")
     funnel_cmd = sub.add_parser("funnel", help="track progress from finding a buyer to payment; local-only history")
     funnel_sub = funnel_cmd.add_subparsers(dest="funnel_command", required=True)
     funnel_sub.add_parser("list", help="sync known leads and show the earning funnel")
@@ -172,8 +185,27 @@ def main() -> None:
             print(f"   Выплаты: {row['payout']}")
             print(f"   Проверить: {row['url']}")
         print(f"Полный отчёт: {report_path}")
+    elif args.command == "profile":
+        profile_path = ROOT / "data" / "user_profile.json"
+        if args.profile_command == "show":
+            print(render_profile(load_profile(profile_path)))
+        else:
+            updates = {
+                "country": args.country,
+                "english_level": args.english_level,
+                "smartphone": None if args.smartphone is None else args.smartphone == "yes",
+                "computer": None if args.computer is None else args.computer == "yes",
+                "age_18_plus": None if args.age_18_plus is None else args.age_18_plus == "yes",
+                "hours_per_week": args.hours_per_week,
+                "local_years": args.local_years,
+                "payout_methods": None if args.payout_methods is None else args.payout_methods.split(","),
+            }
+            print(render_profile(save_profile(profile_path, updates)))
     elif args.command == "task-hunt":
         rows = discover_task_candidates(PublicResearch(timeout=cfg.timeout), limit=args.limit)
+        profile = load_profile(ROOT / "data" / "user_profile.json")
+        rows = [score_candidate(row, profile) for row in rows]
+        rows.sort(key=lambda row: (row["known_mismatch"], -row["first_payment_score"], -(row["fit_score"] or 0)))
         store.save_task_candidates(rows)
         report_dir = ROOT / "reports"
         report_dir.mkdir(exist_ok=True)
@@ -181,10 +213,11 @@ def main() -> None:
         report_path.write_text(render_candidates(rows), encoding="utf-8")
         print(f"Публичный поиск: найдено кандидатов {len(rows)}; сохранено в локальную SQLite.")
         for row in rows:
-            print(f"- [{row['status']}] {row['platform']} | {row['title']}")
+            print(f"- [{row['first_payment_score']}/100; соответствие {row['fit_score'] if row['fit_score'] is not None else 'н/д'}%, покрытие {row['profile_coverage']}%] {row['platform']} | {row['title']}")
             print(f"  Оплата: {row['pay']} | {row['url']}")
         print(f"Отчёт: {report_path}")
-        print("Кандидаты не считаются подтверждёнными заданиями: проверь карточку и доступность в аккаунте.")
+        print("Балл — прозрачная сортировка по известным условиям, не вероятность найма или выплаты.")
+        print("Неизвестные требования помечены; проверь карточку и доступность в аккаунте.")
     elif args.command == "workbench":
         rows = build_workbench(
             store.buyer_signals(limit=500),
