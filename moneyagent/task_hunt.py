@@ -41,9 +41,11 @@ def discover_task_candidates(researcher, limit: int = 15) -> list[dict]:
     limit = max(1, min(int(limit), 30))
     found, seen = [], set()
     for row in _discover_additional_pages(researcher):
-        if row["url"] + "|" + row["title"] not in seen:
+        if row["url"] + "|" + row["title"] not in seen and len(found) < limit:
             found.append(row)
             seen.add(row["url"] + "|" + row["title"])
+    if len(found) >= limit:
+        return found[:limit]
     # Adwa exposes this individual task page; verify that Poland remains listed.
     adwa_url = "https://adwadatasolutions.com/jobs/record-selfie-videos-in-english"
     try:
