@@ -25,9 +25,9 @@ class AdaptiveAllocationTests(unittest.TestCase):
         data = build_platform_allocation(self.db, ["Adwa", "uTest", "Clickworker"])
         rows = data["platforms"]
         self.assertEqual(len(rows), 3)
-        self.assertEqual({row["recommended_share"] for row in rows}, {33.3, 33.4})
+        self.assertEqual({row["recommended_share"] for row in rows}, {21.6, 21.7})
         self.assertEqual(data["exploration_share"], 35)
-        self.assertAlmostEqual(sum(row["recommended_share"] for row in rows), 100.0)
+        self.assertAlmostEqual(sum(row["recommended_share"] for row in rows), 65.0)
 
     def test_paid_platform_gets_more_effort_than_repeated_losses(self):
         for i in range(5):
@@ -68,6 +68,7 @@ class AdaptiveAllocationTests(unittest.TestCase):
         self.assertIn("Распределение исследовательских усилий", report)
         self.assertIn("не прогноз дохода", report)
         self.assertIn("Adwa", report)
+        self.assertIn("Новые площадки (исследование)", report)
 
 
 if __name__ == "__main__":
