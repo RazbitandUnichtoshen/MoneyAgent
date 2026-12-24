@@ -58,6 +58,15 @@ class WorkbenchTests(unittest.TestCase):
         self.assertLessEqual(row["readiness_score"], 65)
         self.assertIn("подтвердить", " ".join(row["actions"]))
 
+    def test_unverified_openradar_lead_is_not_marked_ready(self):
+        signal = dict(self.signal, platform="OpenRadar", verification_status="unverified")
+        row = build_workbench([signal], [self.proposal], [self.sample], [self.platform],
+                              today=date(2026, 12, 24))[0]
+        self.assertLessEqual(row["readiness_score"], 35)
+        self.assertIn("не подтвердил активность", " ".join(row["actions"]))
+        report = render_workbench([row])
+        self.assertIn("unverified", report)
+
     def test_accepts_sqlite_row_platform_records(self):
         import sqlite3
         connection = sqlite3.connect(":memory:")
