@@ -14,6 +14,7 @@ class Config:
     auto_tasks_daily_limit: int
     auto_plan_cooldown_hours: int
     buyer_rss_feeds: tuple[str, ...]
+    freehire_auto_refresh: bool
 
 
 def load_config(root: Path) -> Config:
@@ -40,4 +41,6 @@ def load_config(root: Path) -> Config:
             item.strip() for item in os.getenv("BUYER_RSS_FEEDS", "").split(";")
             if item.strip()
         )[:5],
+        freehire_auto_refresh=os.getenv("FREEHIRE_AUTO_REFRESH", "true").strip().lower()
+        in {"1", "true", "yes", "on"},
     )
