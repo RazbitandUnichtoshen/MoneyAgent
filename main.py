@@ -8,6 +8,7 @@ from moneyagent.doctor import run_checks
 from moneyagent.store import Store
 from moneyagent.workbench import build_workbench, render_workbench
 from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
+from moneyagent.taskmarket import TaskmarketClient, render_report as render_taskmarket_report
 from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
 from moneyagent.funnel_analytics import build_funnel_analytics, render_funnel_analytics
 from moneyagent.adaptive_allocation import build_platform_allocation, render_platform_allocation
@@ -85,6 +86,8 @@ def main() -> None:
     source_cmd.add_argument("--refresh", action="store_true", help="refresh all enabled feeds now")
     remote = sub.add_parser("remote-jobs", help="search public FreeHire remote freelance/contract vacancies")
     remote.add_argument("--limit", type=int, default=20, help="maximum number of results (1–30)")
+    market = sub.add_parser("taskmarket", help="read open public Taskmarket bounty tasks only")
+    market.add_argument("--limit", type=int, default=20, help="maximum number of results (1–30)")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -351,6 +354,21 @@ def main() -> None:
             print(f"- {job['title']} | {job['company']} | {', '.join(job['employment_type'])}")
             print(f"  {job['url']}")
         print(f"Полный отчёт: {report_path}")
+    elif args.command == "taskmarket":
+        try:
+            rows = TaskmarketClient(timeout=cfg.timeout).search(limit=args.limit)
+        except (RuntimeError, ValueError) as exc:
+            print(f"Не удалось получить выдачу Taskmarket: {exc}")
+            raise SystemExit(1)
+        report_dir = ROOT / "reports"
+        report_dir.mkdir(exist_ok=True)
+        report_path = report_dir / "TASKMARKET_TASKS.md"
+        report_path.write_text(render_taskmarket_report(rows), encoding="utf-8")
+        print(f"Taskmarket: получено открытых bounty-кандидатов: {len(rows)}")
+        for task in rows[:10]:
+            print(f"- {task['title']} | награда: {task['reward'] or 'неизвестна'}")
+            print(f"  {task['url']}")
+        print(f"Полный отчёт: {report_path}; только чтение, внешние действия не выполнялись.")
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
