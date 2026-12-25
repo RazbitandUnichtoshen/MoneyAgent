@@ -24,6 +24,8 @@ def normalize_task(item):
         raise ValueError("Missing task description")
     if str(item.get("status", "")).lower() != "open":
         raise ValueError("Task is not open")
+    if str(item.get("mode", "")).lower() != "bounty":
+        raise ValueError("Task is not a bounty")
     def money(value):
         if value is None:
             return None
