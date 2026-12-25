@@ -9,7 +9,7 @@ from moneyagent.taskmarket import TaskmarketClient, normalize_task, render_repor
 def sample(**changes):
     item = {
         "id": "0x" + "a" * 64, "description": "Write a parser with tests",
-        "mode": "bounty", "status": "open", "reward": "12500000",
+        "mode": "bounty", "status": "open", "chainId": 4217, "reward": "12500000",
         "netReward": "12500000", "platformFeeBps": 0, "submissionCount": 2,
         "submissionVisibility": "winner_only", "tags": ["python"],
     }
@@ -49,12 +49,15 @@ class TaskmarketTests(unittest.TestCase):
     def test_six_decimal_reward_and_unknown_net(self):
         row = normalize_task(sample(netReward=None, platformFeeBps=None))
         self.assertEqual(row["reward"], "12.5")
+        self.assertEqual(row["currency"], "OUSD")
         self.assertIsNone(row["net_reward"])
         self.assertIsNone(row["platform_fee_bps"])
 
     def test_rejects_closed_and_invalid_ids(self):
         with self.assertRaises(ValueError):
             normalize_task(sample(status="completed"))
+        with self.assertRaises(ValueError):
+            normalize_task(sample(mode="claim"))
         with self.assertRaises(ValueError):
             normalize_task(sample(id="bad"))
 
