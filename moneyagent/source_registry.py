@@ -7,6 +7,7 @@ from pathlib import Path
 from .freehire import FreeHireClient, render_report as render_freehire_report
 from .himalayas import HimalayasClient, render_report as render_himalayas_report
 from .openradar import OpenRadarClient, render_report as render_openradar_report
+from .taskmarket import TaskmarketClient, render_report as render_taskmarket_report
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,8 @@ class SourceManager:
                        getattr(config, "himalayas_auto_refresh", False)),
             SourceSpec("freehire", "contract_vacancies", 3600,
                        getattr(config, "freehire_auto_refresh", True)),
+            SourceSpec("taskmarket", "paid_agent_tasks", 3600,
+                       getattr(config, "taskmarket_auto_refresh", False)),
         )
         for spec in self.specs:
             self.store.register_source(
@@ -88,6 +91,10 @@ class SourceManager:
                 elif spec.name == "freehire":
                     items = FreeHireClient(timeout=getattr(self.config, "timeout", 12)).search(limit=20)
                     self._write_report("FREEHIRE_REMOTE_JOBS.md", render_freehire_report(items))
+                    results[spec.name] = {"items": items, "new_items": []}
+                elif spec.name == "taskmarket":
+                    items = TaskmarketClient(timeout=getattr(self.config, "timeout", 12)).search(limit=20)
+                    self._write_report("TASKMARKET_TASKS.md", render_taskmarket_report(items))
                     results[spec.name] = {"items": items, "new_items": []}
                 else:
                     continue
