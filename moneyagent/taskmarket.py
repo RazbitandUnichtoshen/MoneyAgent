@@ -1,6 +1,7 @@
 """Anonymous, read-only Taskmarket task discovery."""
 from __future__ import annotations
 import json
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -37,13 +38,19 @@ def normalize_task(item):
     except (TypeError, ValueError):
         fee = None
     tags = item.get("tags")
+    expiry = item.get("expiryTime")
+    if isinstance(expiry, (int, float)):
+        expiry = datetime.fromtimestamp(expiry, timezone.utc).isoformat()
+    chain_id = item.get("chainId")
+    currency = "USDC" if chain_id == 8453 else "OUSD" if chain_id == 4217 else "неизвестна"
     return {
         "id": task_id, "title": title.strip()[:500],
         "description": str(item.get("description") or "")[:12000],
         "mode": str(item.get("mode") or "unknown"),
         "reward": money(item.get("reward")), "net_reward": money(item.get("netReward")),
-        "platform_fee_bps": fee, "currency": str(item.get("paymentToken") or "USDC/OUSD"),
-        "expiry": str(item.get("expiryTime") or "unknown"),
+        "platform_fee_bps": fee, "currency": currency,
+        "chain": str(chain_id) if chain_id is not None else "неизвестна",
+        "expiry": str(expiry) if expiry is not None else "неизвестен",
         "submission_count": item.get("submissionCount") if isinstance(item.get("submissionCount"), int) else None,
         "visibility": str(item.get("submissionVisibility") or "unknown"),
         "tags": [str(tag)[:60] for tag in tags[:20]] if isinstance(tags, list) else [],
