@@ -17,6 +17,7 @@ class Config:
     freehire_auto_refresh: bool
     openradar_auto_refresh: bool
     himalayas_auto_refresh: bool
+    taskmarket_auto_refresh: bool
 
 
 def load_config(root: Path) -> Config:
@@ -53,6 +54,10 @@ def load_config(root: Path) -> Config:
         ),
         himalayas_auto_refresh=(
             os.getenv("HIMALAYAS_AUTO_REFRESH", "true").strip().lower()
+            in {"1", "true", "yes", "on"}
+        ),
+        taskmarket_auto_refresh=(
+            os.getenv("TASKMARKET_AUTO_REFRESH", "false").strip().lower()
             in {"1", "true", "yes", "on"}
         ),
     )
