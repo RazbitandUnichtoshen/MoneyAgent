@@ -113,5 +113,19 @@ class SourceManagerTests(unittest.TestCase):
         self.assertEqual(rows["openradar"]["enabled"], 0)
 
 
+    def test_taskmarket_is_opt_in_and_writes_separate_report(self):
+        self.config.taskmarket_auto_refresh = True
+        with patch("moneyagent.source_registry.TaskmarketClient") as market:
+            with patch("moneyagent.source_registry.render_taskmarket_report", return_value="# taskmarket"):
+                market.return_value.search.return_value = [{"id": "sample"}]
+                manager = SourceManager(self.root, self.store, self.config)
+                result = manager.refresh()
+        self.assertEqual(result["taskmarket"]["items"], [{"id": "sample"}])
+        self.assertTrue((self.root / "reports" / "TASKMARKET_TASKS.md").exists())
+        rows = {row["name"]: row for row in self.store.source_registry()}
+        self.assertTrue(rows["taskmarket"]["last_success_at"])
+        self.assertEqual(rows["taskmarket"]["items_last_run"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
