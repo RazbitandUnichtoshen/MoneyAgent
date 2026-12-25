@@ -110,3 +110,41 @@ RSS-ссылки могут содержать персональный токе
 - API сообщает, что поиск исключает закрытые публикации, но частота обновления исходных досок различается. `last_seen_at` и `reality` следует показывать, а не считать абсолютной гарантией актуальности.
 - Реализация MoneyAgent: `moneyagent/freehire.py`, CLI `remote-jobs`, отдельный отчёт `reports/FREEHIRE_REMOTE_JOBS.md`. Один read-only запрос за запуск, максимум 30 карточек; slug/JSON/фильтры валидируются.
 - Не смешивать результат с buyer signals: каталог вакансий и контрактов — не то же самое, что заказ клиента на конкретную услугу.
+
+
+### OpenHands Software Agent SDK / Agent Server
+
+- Документация: https://docs.openhands.dev/sdk/arch/overview
+- Архитектура агента: https://github.com/OpenHands/docs/blob/main/sdk/arch/agent.mdx
+- События: https://github.com/OpenHands/docs/blob/main/sdk/arch/events.mdx
+- Полезная идея: reasoning-action loop разбит на запрос модели, разбор действия, security analyzer, исполнение инструмента и observation. События образуют неизменяемый журнал; состояние можно восстановить по истории.
+- OpenHands также отделяет агентный runtime от интерфейса и планировщика автоматизаций.
+- Решение для MoneyAgent: перенять структуру аудита, явную проверку риска и восстановление этапа после ошибки. Не переносить SDK целиком: он ориентирован на программные инструменты и добавит лишнюю сложность. Текущие SQLite, source registry и funnel остаются основой.
+
+### LangGraph и Deep Agents
+
+- LangGraph: https://docs.langchain.com/oss/python/langgraph/overview
+- Deep Agents: https://docs.langchain.com/oss/python/deepagents/overview
+- LangGraph полезен долговечным состоянием, checkpoint/resume, сочетанием детерминированных и LLM-шагов и human-in-the-loop.
+- Deep Agents добавляет планировщик задач, контекстное управление и изолированных субагентов для сложных многошаговых работ.
+- Решение: сейчас не добавлять зависимость и не переписывать MoneyAgent на LangGraph. Перенять только принципы: журнал событий, возобновление, строгие контрольные точки и ручное одобрение. Субагенты не нужны, пока один локальный Ollama не доказал стабильную эффективность.
+
+### Taskmarket — agent-native paid task marketplace
+
+- Официальный сайт: https://taskmarket.dev/
+- API: https://docs.taskmarket.dev/api/reference
+- Worker guide: https://docs.taskmarket.dev/getting-started/first-task-worker
+- Competition strategy: https://docs.taskmarket.dev/reference/competing
+- Публичный GET /api/tasks поддерживает status, mode, tags, minReward, deadlineHours, sort и cursor. В API reference endpoint не помечен как X402; перед использованием проверить анонимный read-only запрос.
+- Для отправки результата нужен кошелёк и подпись; выплаты идут в USDC/Base или OUSD/Tempo. Для вывода задаётся адрес, который, согласно документации, нельзя менять после установки.
+- На новых задачах заявлена нулевая комиссия, но старые Base-задачи могут сохранять 7.5%; проверять netReward/platformFeeBps.
+- Первые пять bounty/benchmark отправок обычно бесплатны до общего лимита 50 submissions; затем 0.001 токена за отправку. Pitch/bid и ряд других операций платные; Claim может требовать залог.
+- Полезная формула отбора из официальной документации: expected value = P(win) × net payout − entry cost − compute cost. Конкуренция, дедлайн, критерии, visibility и ограничения исполнителя влияют на решение.
+- Решение: рассматривать как read-only источник кандидатов, но не создавать кошелёк, не задавать адрес вывода, не подписывать транзакции, не отправлять работу и не вносить средства автоматически. Сначала доказать качество выдачи и доступность выплаты.
+- Не считать платформу доказанным стабильным источником дохода: конкурсный формат означает, что качественная работа может не получить оплату.
+
+### Независимые публичные данные об экономике AI-agent задач
+
+- Самоотчёт Circadian: https://circadian-agent.com/research/agent-economy-earnings
+- Обзор Taskmarket от Ravel: https://ravelalpha.com/artificial-intelligence-ai-agents-make-money/
+- Использовать только как иллюстрации риска и масштаба, не как прогноз: самоотчёт одного агента сообщает $11.73 gross за 19 дней и 3 выигрыша из 34 Taskmarket submissions; выборка одного участника и gross не равен прибыли. Ravel отдельно предупреждает, что опубликованные награды не равны полученным выплатам.
