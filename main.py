@@ -424,6 +424,8 @@ def main() -> None:
             print(f"#{row['id']} [{row['status']}] {row['started_at']} | найдено {row['items_found']} | ручная проверка {row['items_eligible']} | отсев {row['items_rejected']}")
             if summary.get("rejection_reasons"):
                 print("  Причины: " + ", ".join(f"{key}={value}" for key, value in sorted(summary["rejection_reasons"].items())))
+            for candidate in summary.get("rejected_candidates", [])[:5]:
+                print(f"  Отсев: {candidate.get('title', 'Без названия')} — {', '.join(candidate.get('reasons', []))}")
             if row["error"]:
                 print("  Ошибка: " + row["error"])
     elif args.command == "opportunities":
