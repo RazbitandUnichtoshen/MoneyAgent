@@ -49,12 +49,25 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
     payout_gate = detail.get("payoutGate")
     if "payoutGate" not in detail:
         reasons.append("payout_gate_unknown")
-    elif payout_gate is not None and (
-        not isinstance(payout_gate, dict) or payout_gate.get("open") is not True
-    ):
-        # null explicitly means no gate; a present but malformed/incomplete gate
-        # must fail closed rather than silently pass the payout check.
-        reasons.append("payout_gate_closed_or_unknown")
+    elif payout_gate is not None:
+        # The public schema documents a fixed object shape. Do not trust a
+        # partial object merely because it happens to contain open=true.
+        gate_fields = {
+            "hook", "gatingTaskId", "deadline", "gatingPaid", "open",
+            "maxDeadline", "gatingFailed", "relinked",
+        }
+        malformed_gate = (
+            not isinstance(payout_gate, dict)
+            or not gate_fields.issubset(payout_gate)
+            or not isinstance(payout_gate.get("open"), bool)
+            or not isinstance(payout_gate.get("gatingPaid"), bool)
+            or not isinstance(payout_gate.get("gatingFailed"), bool)
+            or not isinstance(payout_gate.get("relinked"), bool)
+        )
+        if malformed_gate or payout_gate.get("open") is not True:
+            # null explicitly means no gate; incomplete or inconsistent
+            # objects must fail closed rather than silently pass payout review.
+            reasons.append("payout_gate_closed_or_unknown")
 
     expiry = detail.get("expiryTime")
     if isinstance(expiry, str):
