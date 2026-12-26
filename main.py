@@ -379,7 +379,7 @@ def main() -> None:
             review_path.write_text(render_taskmarket_review_report(reviewed), encoding="utf-8")
             eligible = sum(item["review"]["decision"] == "eligible_for_manual_review" for item in reviewed)
             rejected = len(reviewed) - eligible
-            status = "success" if rejected == 0 else ("partial" if eligible else "error")
+            status = "partial" if any(item["review"].get("detail_error") for item in reviewed) else "success"
             reasons = {}
             warnings = {}
             rejected_candidates = []
