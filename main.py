@@ -381,12 +381,24 @@ def main() -> None:
             rejected = len(reviewed) - eligible
             status = "success" if rejected == 0 else ("partial" if eligible else "error")
             reasons = {}
+            warnings = {}
+            rejected_candidates = []
             for item in reviewed:
-                for reason in item["review"].get("reasons", []):
+                task, decision = item["task"], item["review"]
+                for reason in decision.get("reasons", []):
                     reasons[reason] = reasons.get(reason, 0) + 1
+                for warning in decision.get("warnings", []):
+                    warnings[warning] = warnings.get(warning, 0) + 1
+                if decision.get("decision") != "eligible_for_manual_review":
+                    rejected_candidates.append({
+                        "id": task.get("id"), "title": str(task.get("title", ""))[:180],
+                        "url": str(task.get("url", ""))[:500],
+                        "reasons": decision.get("reasons", []),
+                    })
             run_id = store.record_run(
                 "taskmarket", started_at, status, len(rows), eligible, rejected,
-                {"rejection_reasons": reasons, "limit": args.limit,
+                {"rejection_reasons": reasons, "warnings": warnings,
+                 "rejected_candidates": rejected_candidates, "limit": args.limit,
                  "detail_checks": len(reviewed), "reports": [
                      "reports/TASKMARKET_TASKS.md", "reports/TASKMARKET_REVIEW.md"]},
             )
