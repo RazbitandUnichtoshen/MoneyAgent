@@ -389,10 +389,10 @@ def main() -> None:
                     reasons[reason] = reasons.get(reason, 0) + 1
                 for warning in decision.get("warnings", []):
                     warnings[warning] = warnings.get(warning, 0) + 1
-                if decision.get("decision") != "eligible_for_manual_review":
+                if decision.get("decision") != "eligible_for_manual_review" and len(rejected_candidates) < 15:
                     rejected_candidates.append({
-                        "id": task.get("id"), "title": str(task.get("title", ""))[:180],
-                        "url": str(task.get("url", ""))[:500],
+                        "id": task.get("id"), "title": str(task.get("title", ""))[:120],
+                        "url": str(task.get("url", ""))[:220],
                         "reasons": decision.get("reasons", []),
                     })
             run_id = store.record_run(
