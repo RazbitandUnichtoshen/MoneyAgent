@@ -109,6 +109,18 @@ class Store:
                     last_seen_at TEXT NOT NULL,
                     PRIMARY KEY(source_name, external_id)
                 );
+                CREATE TABLE IF NOT EXISTS run_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source TEXT NOT NULL,
+                    started_at TEXT NOT NULL,
+                    finished_at TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    items_found INTEGER NOT NULL DEFAULT 0,
+                    items_eligible INTEGER NOT NULL DEFAULT 0,
+                    items_rejected INTEGER NOT NULL DEFAULT 0,
+                    summary_json TEXT NOT NULL DEFAULT '{}',
+                    error TEXT NOT NULL DEFAULT ''
+                );
                 CREATE TABLE IF NOT EXISTS task_candidates (
                     source_url TEXT PRIMARY KEY, platform TEXT NOT NULL,
                     title TEXT NOT NULL, status TEXT NOT NULL,
@@ -271,6 +283,49 @@ class Store:
             return json.loads(row["payload_json"])
         except (TypeError, json.JSONDecodeError):
             return None
+
+
+    def record_run(self, source: str, started_at: str, status: str,
+                   items_found: int = 0, items_eligible: int = 0,
+                   items_rejected: int = 0, summary: dict | None = None,
+                   error: str = "") -> int:
+        """Persist a bounded run summary; never store credentials or full task content."""
+        allowed = {"success", "partial", "error"}
+        if status not in allowed:
+            raise ValueError("Недопустимый статус запуска.")
+        now = self.now()
+        safe_error = str(error or "")[:500]
+        safe_summary = json.dumps(summary or {}, ensure_ascii=False)[:12000]
+        with self.connect() as db:
+            cursor = db.execute("""
+                INSERT INTO run_history(
+                    source,started_at,finished_at,status,items_found,
+                    items_eligible,items_rejected,summary_json,error
+                ) VALUES(?,?,?,?,?,?,?,?,?)
+            """, (str(source)[:80], str(started_at)[:64], now, status,
+                  max(0, int(items_found)), max(0, int(items_eligible)),
+                  max(0, int(items_rejected)), safe_summary, safe_error))
+            return int(cursor.lastrowid)
+
+    def recent_runs(self, source: str | None = None, limit: int = 20) -> list[dict]:
+        query = "SELECT * FROM run_history"
+        params = []
+        if source:
+            query += " WHERE source=?"
+            params.append(source)
+        query += " ORDER BY id DESC LIMIT ?"
+        params.append(max(1, min(int(limit), 200)))
+        with self.connect() as db:
+            rows = db.execute(query, params).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["summary"] = json.loads(item.pop("summary_json"))
+            except (TypeError, json.JSONDecodeError):
+                item["summary"] = {}
+            result.append(item)
+        return result
 
     @staticmethod
     def now():
