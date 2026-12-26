@@ -89,6 +89,7 @@ def main() -> None:
     remote.add_argument("--limit", type=int, default=20, help="maximum number of results (1–30)")
     market = sub.add_parser("taskmarket", help="read open public Taskmarket bounty tasks only")
     market.add_argument("--limit", type=int, default=20, help="maximum number of results (1–30)")
+    sub.add_parser("taskmarket-history", help="show recent read-only Taskmarket run history")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -356,36 +357,63 @@ def main() -> None:
             print(f"  {job['url']}")
         print(f"Полный отчёт: {report_path}")
     elif args.command == "taskmarket":
+        started_at = store.now()
         client = TaskmarketClient(timeout=cfg.timeout)
+        rows = []
+        reviewed = []
         try:
             rows = client.search(limit=args.limit)
-        except (RuntimeError, ValueError) as exc:
-            print(f"Не удалось получить выдачу Taskmarket: {exc}")
+            for task in rows:
+                try:
+                    detail = client.get_detail(task["id"])
+                    decision = review_task(task, detail)
+                except (RuntimeError, ValueError) as exc:
+                    decision = {"decision": "reject", "reasons": ["detail_fetch_failed"],
+                                "detail_error": str(exc), "economics": {}}
+                reviewed.append({"task": task, "review": decision})
+            report_dir = ROOT / "reports"
+            report_dir.mkdir(exist_ok=True)
+            report_path = report_dir / "TASKMARKET_TASKS.md"
+            report_path.write_text(render_taskmarket_report(rows), encoding="utf-8")
+            review_path = report_dir / "TASKMARKET_REVIEW.md"
+            review_path.write_text(render_taskmarket_review_report(reviewed), encoding="utf-8")
+            eligible = sum(item["review"]["decision"] == "eligible_for_manual_review" for item in reviewed)
+            rejected = len(reviewed) - eligible
+            status = "success" if rejected == 0 else ("partial" if eligible else "error")
+            reasons = {}
+            for item in reviewed:
+                for reason in item["review"].get("reasons", []):
+                    reasons[reason] = reasons.get(reason, 0) + 1
+            run_id = store.record_run(
+                "taskmarket", started_at, status, len(rows), eligible, rejected,
+                {"rejection_reasons": reasons, "limit": args.limit,
+                 "detail_checks": len(reviewed), "reports": [
+                     "reports/TASKMARKET_TASKS.md", "reports/TASKMARKET_REVIEW.md"]},
+            )
+            print(f"Taskmarket: найдено {len(rows)}; допущено к ручной проверке {eligible}; отклонено {rejected}. Запуск #{run_id}.")
+            for item in reviewed[:10]:
+                task, decision = item["task"], item["review"]
+                print(f"- [{decision['decision']}] {task['title']} | награда: {task['reward'] or 'неизвестна'}")
+                if decision["reasons"]:
+                    print(f"  Причины отсева: {', '.join(decision['reasons'])}")
+                print(f"  {task['url']}")
+            print(f"Отчёты: {report_path}, {review_path}; только GET, внешние действия не выполнялись.")
+        except (RuntimeError, ValueError, OSError) as exc:
+            run_id = store.record_run("taskmarket", started_at, "error", len(rows), 0,
+                                      len(rows), {"detail_checks": len(reviewed)}, str(exc))
+            print(f"Taskmarket: ошибка запуска #{run_id}: {exc}")
             raise SystemExit(1)
-        reviewed = []
-        for task in rows:
-            try:
-                detail = client.get_detail(task["id"])
-                decision = review_task(task, detail)
-            except (RuntimeError, ValueError) as exc:
-                decision = {"decision": "reject", "reasons": ["detail_fetch_failed"],
-                            "detail_error": str(exc), "economics": {}}
-            reviewed.append({"task": task, "review": decision})
-        report_dir = ROOT / "reports"
-        report_dir.mkdir(exist_ok=True)
-        report_path = report_dir / "TASKMARKET_TASKS.md"
-        report_path.write_text(render_taskmarket_report(rows), encoding="utf-8")
-        review_path = report_dir / "TASKMARKET_REVIEW.md"
-        review_path.write_text(render_taskmarket_review_report(reviewed), encoding="utf-8")
-        eligible = sum(item["review"]["decision"] == "eligible_for_manual_review" for item in reviewed)
-        print(f"Taskmarket: найдено {len(rows)} bounty-кандидатов; прошли проверку свежих карточек: {eligible}.")
-        for item in reviewed[:10]:
-            task, decision = item["task"], item["review"]
-            print(f"- [{decision['decision']}] {task['title']} | награда: {task['reward'] or 'неизвестна'}")
-            if decision["reasons"]:
-                print(f"  Причины отсева: {', '.join(decision['reasons'])}")
-            print(f"  {task['url']}")
-        print(f"Отчёты: {report_path}, {review_path}; только GET, внешние действия не выполнялись.")
+    elif args.command == "taskmarket-history":
+        rows = store.recent_runs("taskmarket", 30)
+        if not rows:
+            print("Запусков Taskmarket пока нет.")
+        for row in rows:
+            summary = row["summary"]
+            print(f"#{row['id']} [{row['status']}] {row['started_at']} | найдено {row['items_found']} | ручная проверка {row['items_eligible']} | отсев {row['items_rejected']}")
+            if summary.get("rejection_reasons"):
+                print("  Причины: " + ", ".join(f"{key}={value}" for key, value in sorted(summary["rejection_reasons"].items())))
+            if row["error"]:
+                print("  Ошибка: " + row["error"])
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
