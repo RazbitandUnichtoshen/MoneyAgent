@@ -49,5 +49,16 @@ class TaskmarketReviewTests(unittest.TestCase):
         self.assertEqual(result["decision"], "reject")
         self.assertEqual(result["reasons"], ["detail_id_mismatch"])
 
+
+    def test_report_uses_real_line_breaks_and_lists_reasons(self):
+        item = {"task": {"title": "Sample", "url": "https://taskmarket.dev/tasks/" + TASK_ID},
+                "review": {"decision": "reject", "reasons": ["deadline_passed"],
+                           "economics": {"net_reward": None, "currency": "USDC"}}}
+        from moneyagent.taskmarket_review import render_review_report
+        report = render_review_report([item])
+        self.assertIn("\\n## Sample", report)
+        self.assertIn("deadline_passed", report)
+        self.assertNotIn("\\\\n## Sample", report)
+
 if __name__ == "__main__":
     unittest.main()
