@@ -60,5 +60,14 @@ class TaskmarketReviewTests(unittest.TestCase):
         self.assertIn("deadline_passed", report)
         self.assertNotIn("\\\\n## Sample", report)
 
+
+    def test_missing_payout_gate_is_unknown_and_public_submission_is_warned(self):
+        row = detail(submissionVisibility="public", requesterSelfAwardCount=2)
+        row.pop("payoutGate")
+        result = review_task({"id": TASK_ID}, row, NOW)
+        self.assertIn("payout_gate_unknown", result["reasons"])
+        self.assertIn("submissions_publicly_visible", result["warnings"])
+        self.assertIn("requester_self_awards_present", result["warnings"])
+
 if __name__ == "__main__":
     unittest.main()
