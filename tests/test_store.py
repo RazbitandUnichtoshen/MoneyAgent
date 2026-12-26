@@ -434,5 +434,28 @@ class StoreMigrationTests(unittest.TestCase):
         self.assertEqual(row["title"], "Старая задача")
         self.assertIsNone(row["source_item_url"])
 
+    def test_run_history_persists_counts_reasons_and_error(self):
+        started = self.store.now()
+        run_id = self.store.record_run(
+            "taskmarket", started, "partial", 7, 2, 5,
+            {"rejection_reasons": {"deadline_passed": 3, "identity_unknown": 2}},
+            "temporary public API error",
+        )
+        rows = self.store.recent_runs("taskmarket", 10)
+        self.assertEqual(rows[0]["id"], run_id)
+        self.assertEqual(rows[0]["items_found"], 7)
+        self.assertEqual(rows[0]["items_eligible"], 2)
+        self.assertEqual(rows[0]["items_rejected"], 5)
+        self.assertEqual(rows[0]["summary"]["rejection_reasons"]["deadline_passed"], 3)
+        self.assertEqual(rows[0]["error"], "temporary public API error")
+
+    def test_run_history_rejects_unknown_status_and_bounds_limit(self):
+        with self.assertRaises(ValueError):
+            self.store.record_run("taskmarket", self.store.now(), "maybe")
+        for _ in range(3):
+            self.store.record_run("taskmarket", self.store.now(), "success")
+        self.assertEqual(len(self.store.recent_runs("taskmarket", 0)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
