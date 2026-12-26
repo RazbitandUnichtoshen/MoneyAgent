@@ -72,6 +72,22 @@ class TaskmarketReviewTests(unittest.TestCase):
         result = review_task({"id": TASK_ID}, detail(payoutGate=None), NOW)
         self.assertEqual(result["decision"], "eligible_for_manual_review")
 
+    def test_incomplete_open_payout_gate_fails_closed(self):
+        # open=true alone is not enough: the documented object is incomplete.
+        result = review_task({"id": TASK_ID}, detail(payoutGate={"open": True}), NOW)
+        self.assertEqual(result["decision"], "reject")
+        self.assertIn("payout_gate_closed_or_unknown", result["reasons"])
+
+    def test_payout_gate_requires_boolean_state_fields(self):
+        gate = {
+            "hook": "example", "gatingTaskId": None, "deadline": None,
+            "gatingPaid": "false", "open": True, "maxDeadline": None,
+            "gatingFailed": False, "relinked": False,
+        }
+        result = review_task({"id": TASK_ID}, detail(payoutGate=gate), NOW)
+        self.assertEqual(result["decision"], "reject")
+        self.assertIn("payout_gate_closed_or_unknown", result["reasons"])
+
     def test_missing_payout_gate_is_unknown_and_public_submission_is_warned(self):
         row = detail(submissionVisibility="public", requesterSelfAwardCount=2)
         row.pop("payoutGate")
