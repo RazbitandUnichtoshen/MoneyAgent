@@ -56,7 +56,7 @@ class TaskmarketReviewTests(unittest.TestCase):
                            "economics": {"net_reward": None, "currency": "USDC"}}}
         from moneyagent.taskmarket_review import render_review_report
         report = render_review_report([item])
-        self.assertIn("\\n## Sample", report)
+        self.assertIn("\n## Sample", report)
         self.assertIn("deadline_passed", report)
         self.assertNotIn("\\\\n## Sample", report)
 
