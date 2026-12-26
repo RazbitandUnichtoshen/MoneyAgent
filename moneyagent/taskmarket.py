@@ -105,6 +105,38 @@ class TaskmarketClient:
         return rows
 
 
+    def get_detail(self, task_id):
+        """Fetch one task's current detail using a bounded, anonymous GET."""
+        if not isinstance(task_id, str) or not task_id.startswith("0x") or len(task_id) != 66:
+            raise ValueError("Invalid task id")
+        url = API_URL + "/" + task_id
+        _validate_public_url(url)
+        request = Request(url, headers={"User-Agent": "MoneyAgent/0.1 read-only", "Accept": "application/json"})
+        try:
+            with self.opener.open(request, timeout=self.timeout) as response:
+                _validate_public_url(response.geturl())
+                if response.headers.get_content_type() != "application/json":
+                    raise ValueError("Taskmarket returned non-JSON")
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+        except HTTPError as exc:
+            if exc.code == 404:
+                raise RuntimeError("Taskmarket task no longer exists or is not publicly visible") from exc
+            if exc.code == 429:
+                raise RuntimeError("Taskmarket rate limit; retry later") from exc
+            raise RuntimeError(f"Taskmarket HTTP {exc.code}") from exc
+        except (URLError, TimeoutError, OSError) as exc:
+            raise RuntimeError(f"Taskmarket unavailable: {type(exc).__name__}") from exc
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise ValueError("Taskmarket response too large")
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("Invalid Taskmarket JSON") from exc
+        if not isinstance(payload, dict) or payload.get("id") != task_id:
+            raise ValueError("Unexpected Taskmarket detail response")
+        return payload
+
+
 def render_report(tasks):
     lines = ["# Taskmarket — открытые bounty-задачи", "",
         "Источник: https://docs.taskmarket.dev/api/reference",
