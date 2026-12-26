@@ -49,7 +49,11 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
     payout_gate = detail.get("payoutGate")
     if "payoutGate" not in detail:
         reasons.append("payout_gate_unknown")
-    elif isinstance(payout_gate, dict) and payout_gate.get("open") is not True:
+    elif payout_gate is not None and (
+        not isinstance(payout_gate, dict) or payout_gate.get("open") is not True
+    ):
+        # null explicitly means no gate; a present but malformed/incomplete gate
+        # must fail closed rather than silently pass the payout check.
         reasons.append("payout_gate_closed_or_unknown")
 
     expiry = detail.get("expiryTime")
