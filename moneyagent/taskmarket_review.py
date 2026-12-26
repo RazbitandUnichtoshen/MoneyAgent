@@ -84,3 +84,30 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
         "reasons": reasons,
         "economics": economics,
     }
+
+
+def render_review_report(items: list[dict]) -> str:
+    lines = [
+        "# Taskmarket — повторная проверка кандидатов",
+        "",
+        "Каждая карточка запрошена отдельно через GET /api/tasks/{id}.",
+        "В список для ручного изучения попадают только задачи с подтверждёнными active phase, открытым окном отправки и публичной видимостью.",
+        "Неизвестные часы, вероятность победы и почасовой доход не оцениваются.",
+        "",
+    ]
+    for item in items:
+        task, review = item["task"], item["review"]
+        lines.extend([f"## {task.get('title', 'Без названия')}", "",
+                      f"- Решение: {review.get('decision', 'reject')}",
+                      f"- Карточка: {task.get('url', '')}"])
+        economics = review.get("economics", {})
+        lines.append(f"- Чистая награда API: {economics.get('net_reward') or 'неизвестна'} {economics.get('currency', '')}")
+        lines.append(f"- Отправок: {economics.get('submission_count') if economics.get('submission_count') is not None else 'неизвестно'}; активность за 24 ч.: {economics.get('recent_activity_count') if economics.get('recent_activity_count') is not None else 'неизвестно'}")
+        lines.append(f"- Почасовой доход: неизвестен; вероятность победы: неизвестна")
+        if review.get("reasons"):
+            lines.append(f"- Причины отсева: {', '.join(review['reasons'])}")
+        if review.get("detail_error"):
+            lines.append(f"- Ошибка повторной проверки: {review['detail_error']}")
+        lines.append("")
+    lines.extend(["---", "MoneyAgent выполняет только публичные GET-запросы. Регистрация, кошельки, подписи, платежи, заявки и отправка работ не выполняются.", ""])
+    return "\\n".join(lines)
