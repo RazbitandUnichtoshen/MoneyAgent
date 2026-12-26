@@ -21,8 +21,7 @@ A task is eligible for manual review only when the detail response confirms
 `status=open`, `mode=bounty`, `phase=active`,
 `submissionWindowOpen=true`, public visibility, no worker identity gates,
 and an unexpired parseable deadline. A closed or unknown payout gate rejects
-the candidate. Missing identity fields, deadlines, or detail responses are
-not treated as safe.
+the candidate. A non-null gate must match the documented object shape and use boolean state fields; an object containing only `open=true` is insufficient. Explicit `payoutGate=null` means no gate. Missing identity fields, deadlines, payout-gate fields, or detail responses are not treated as safe.
 
 The economics section reports gross/net reward and observed activity when
 available. It deliberately leaves estimated hours, hourly net earnings, and
