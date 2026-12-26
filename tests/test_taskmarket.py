@@ -84,5 +84,22 @@ class TaskmarketTests(unittest.TestCase):
         self.assertIn("Вероятность победы и стоимость выполнения не оценивались", report)
 
 
+    def test_get_detail_uses_only_bounded_get_for_exact_task_id(self):
+        task_id = "0x" + "b" * 64
+        opener = Opener({"id": task_id, "status": "open", "mode": "bounty"})
+        with patch("moneyagent.taskmarket._validate_public_url", side_effect=lambda url: url):
+            detail = TaskmarketClient(opener=opener).get_detail(task_id)
+        self.assertEqual(detail["id"], task_id)
+        self.assertEqual(opener.request.get_method(), "GET")
+        self.assertTrue(opener.request.full_url.endswith("/api/tasks/" + task_id))
+        self.assertLessEqual(opener.timeout, 30)
+
+    def test_get_detail_rejects_malformed_id_before_network(self):
+        opener = Opener({"id": "bad"})
+        with self.assertRaises(ValueError):
+            TaskmarketClient(opener=opener).get_detail("bad")
+        self.assertFalse(hasattr(opener, "request"))
+
+
 if __name__ == "__main__":
     unittest.main()
