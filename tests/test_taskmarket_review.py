@@ -1,0 +1,53 @@
+import unittest
+from datetime import datetime, timezone
+from moneyagent.taskmarket_review import review_task
+
+TASK_ID = "0x" + "a" * 64
+NOW = datetime(2026, 12, 26, 10, 0, tzinfo=timezone.utc)
+
+def detail(**changes):
+    row = {
+        "id": TASK_ID, "status": "open", "mode": "bounty", "phase": "active",
+        "submissionWindowOpen": True, "taskVisibility": "public",
+        "identity": [], "verifiedBy": [], "payoutGate": None,
+        "expiryTime": "2026-12-27T10:00:00Z", "reward": "12500000",
+        "netReward": "12500000", "platformFeeBps": 0,
+        "submissionCount": 2, "recentActivityCount": 1,
+    }
+    row.update(changes)
+    return row
+
+class TaskmarketReviewTests(unittest.TestCase):
+    def test_accepts_only_fresh_public_active_bounty(self):
+        result = review_task({"id": TASK_ID, "currency": "USDC"}, detail(), NOW)
+        self.assertEqual(result["decision"], "eligible_for_manual_review")
+        self.assertEqual(result["economics"]["net_reward"], "12.5")
+        self.assertIsNone(result["economics"]["hourly_net"])
+        self.assertIsNone(result["economics"]["win_probability"])
+
+    def test_rejects_stale_status_with_expired_phase(self):
+        result = review_task({"id": TASK_ID}, detail(phase="awaiting_settlement"), NOW)
+        self.assertIn("phase_not_active_or_unknown", result["reasons"])
+
+    def test_rejects_closed_submission_window_even_if_status_open(self):
+        result = review_task({"id": TASK_ID}, detail(submissionWindowOpen=False), NOW)
+        self.assertIn("submission_window_not_open_or_unknown", result["reasons"])
+
+    def test_rejects_private_or_identity_gated_tasks(self):
+        result = review_task({"id": TASK_ID}, detail(taskVisibility="private", identity=["erc8004:identity:registered"]), NOW)
+        self.assertIn("task_not_confirmed_public", result["reasons"])
+        self.assertIn("identity_requirements_present", result["reasons"])
+
+    def test_unknown_fields_are_not_assumed_safe(self):
+        result = review_task({"id": TASK_ID}, detail(phase=None, submissionWindowOpen=None, identity=None, verifiedBy=None), NOW)
+        self.assertEqual(result["decision"], "reject")
+        self.assertIn("identity_unknown", result["reasons"])
+        self.assertIsNone(result["economics"]["net_reward"])
+
+    def test_rejects_detail_for_different_task(self):
+        result = review_task({"id": TASK_ID}, detail(id="0x" + "b" * 64), NOW)
+        self.assertEqual(result["decision"], "reject")
+        self.assertEqual(result["reasons"], ["detail_id_mismatch"])
+
+if __name__ == "__main__":
+    unittest.main()
