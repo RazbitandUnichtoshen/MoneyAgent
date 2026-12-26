@@ -47,7 +47,9 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
         elif requirements:
             reasons.append(f"{field}_requirements_present")
     payout_gate = detail.get("payoutGate")
-    if isinstance(payout_gate, dict) and payout_gate.get("open") is not True:
+    if "payoutGate" not in detail:
+        reasons.append("payout_gate_unknown")
+    elif isinstance(payout_gate, dict) and payout_gate.get("open") is not True:
         reasons.append("payout_gate_closed_or_unknown")
 
     expiry = detail.get("expiryTime")
@@ -68,11 +70,25 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
     fee_bps = detail.get("platformFeeBps")
     if not isinstance(fee_bps, int) or not 0 <= fee_bps <= 10000:
         fee_bps = None
+    warnings = []
+    submission_visibility = detail.get("submissionVisibility")
+    if submission_visibility == "public":
+        warnings.append("submissions_publicly_visible")
+    elif submission_visibility is None:
+        warnings.append("submission_visibility_unknown")
+    self_awards = detail.get("requesterSelfAwardCount")
+    if isinstance(self_awards, int) and self_awards > 0:
+        warnings.append("requester_self_awards_present")
+    elif not isinstance(self_awards, int):
+        warnings.append("requester_self_award_count_unknown")
+
     economics = {
         "gross_reward": str(reward) if reward is not None else None,
         "net_reward": str(net_reward) if net_reward is not None else None,
         "platform_fee_bps": fee_bps,
         "currency": listing.get("currency", "unknown"),
+        "submission_visibility": submission_visibility or "unknown",
+        "requester_self_award_count": self_awards if isinstance(self_awards, int) else None,
         "submission_count": detail.get("submissionCount") if isinstance(detail.get("submissionCount"), int) else None,
         "recent_activity_count": detail.get("recentActivityCount") if isinstance(detail.get("recentActivityCount"), int) else None,
         "estimated_hours": None,
@@ -82,6 +98,7 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
     return {
         "decision": "eligible_for_manual_review" if not reasons else "reject",
         "reasons": reasons,
+        "warnings": warnings,
         "economics": economics,
     }
 
@@ -106,6 +123,9 @@ def render_review_report(items: list[dict]) -> str:
         lines.append(f"- Почасовой доход: неизвестен; вероятность победы: неизвестна")
         if review.get("reasons"):
             lines.append(f"- Причины отсева: {', '.join(review['reasons'])}")
+        if review.get("warnings"):
+            lines.append(f"- Предупреждения: {', '.join(review['warnings'])}")
+        lines.append(f"- Видимость отправок: {economics.get('submission_visibility', 'unknown')}; self-awards заказчика: {economics.get('requester_self_award_count') if economics.get('requester_self_award_count') is not None else 'неизвестно'}")
         if review.get("detail_error"):
             lines.append(f"- Ошибка повторной проверки: {review['detail_error']}")
         lines.append("")
