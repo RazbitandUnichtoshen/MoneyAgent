@@ -110,4 +110,4 @@ def render_review_report(items: list[dict]) -> str:
             lines.append(f"- Ошибка повторной проверки: {review['detail_error']}")
         lines.append("")
     lines.extend(["---", "MoneyAgent выполняет только публичные GET-запросы. Регистрация, кошельки, подписи, платежи, заявки и отправка работ не выполняются.", ""])
-    return "\\n".join(lines)
+    return "\n".join(lines)
