@@ -206,7 +206,7 @@ Taskmarket подключён отдельным адаптером. Офици�
 причины отсева. История доступна командой:
 
 ```powershell
-.\\.venv\\Scripts\\python.exe main.py taskmarket-history
+.\.venv\Scripts\python.exe main.py taskmarket-history
 ```
 
 Повторная проверка также учитывает `payoutGate`, `submissionVisibility` и
