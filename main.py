@@ -9,6 +9,7 @@ from moneyagent.store import Store
 from moneyagent.workbench import build_workbench, render_workbench
 from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
 from moneyagent.taskmarket import TaskmarketClient, render_report as render_taskmarket_report
+from moneyagent.taskmarket_review import review_task, render_review_report as render_taskmarket_review_report
 from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
 from moneyagent.funnel_analytics import build_funnel_analytics, render_funnel_analytics
 from moneyagent.adaptive_allocation import build_platform_allocation, render_platform_allocation
@@ -355,20 +356,36 @@ def main() -> None:
             print(f"  {job['url']}")
         print(f"Полный отчёт: {report_path}")
     elif args.command == "taskmarket":
+        client = TaskmarketClient(timeout=cfg.timeout)
         try:
-            rows = TaskmarketClient(timeout=cfg.timeout).search(limit=args.limit)
+            rows = client.search(limit=args.limit)
         except (RuntimeError, ValueError) as exc:
             print(f"Не удалось получить выдачу Taskmarket: {exc}")
             raise SystemExit(1)
+        reviewed = []
+        for task in rows:
+            try:
+                detail = client.get_detail(task["id"])
+                decision = review_task(task, detail)
+            except (RuntimeError, ValueError) as exc:
+                decision = {"decision": "reject", "reasons": ["detail_fetch_failed"],
+                            "detail_error": str(exc), "economics": {}}
+            reviewed.append({"task": task, "review": decision})
         report_dir = ROOT / "reports"
         report_dir.mkdir(exist_ok=True)
         report_path = report_dir / "TASKMARKET_TASKS.md"
         report_path.write_text(render_taskmarket_report(rows), encoding="utf-8")
-        print(f"Taskmarket: получено открытых bounty-кандидатов: {len(rows)}")
-        for task in rows[:10]:
-            print(f"- {task['title']} | награда: {task['reward'] or 'неизвестна'}")
+        review_path = report_dir / "TASKMARKET_REVIEW.md"
+        review_path.write_text(render_taskmarket_review_report(reviewed), encoding="utf-8")
+        eligible = sum(item["review"]["decision"] == "eligible_for_manual_review" for item in reviewed)
+        print(f"Taskmarket: найдено {len(rows)} bounty-кандидатов; прошли проверку свежих карточек: {eligible}.")
+        for item in reviewed[:10]:
+            task, decision = item["task"], item["review"]
+            print(f"- [{decision['decision']}] {task['title']} | награда: {task['reward'] or 'неизвестна'}")
+            if decision["reasons"]:
+                print(f"  Причины отсева: {', '.join(decision['reasons'])}")
             print(f"  {task['url']}")
-        print(f"Полный отчёт: {report_path}; только чтение, внешние действия не выполнялись.")
+        print(f"Отчёты: {report_path}, {review_path}; только GET, внешние действия не выполнялись.")
     elif args.command == "opportunities":
         rows = store.opportunities()
         if not rows:
