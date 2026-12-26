@@ -61,6 +61,17 @@ class TaskmarketReviewTests(unittest.TestCase):
         self.assertNotIn("\\\\n## Sample", report)
 
 
+    def test_malformed_or_closed_payout_gate_fails_closed(self):
+        for gate in ("unexpected", {}, {"open": False}):
+            with self.subTest(gate=gate):
+                result = review_task({"id": TASK_ID}, detail(payoutGate=gate), NOW)
+                self.assertEqual(result["decision"], "reject")
+                self.assertIn("payout_gate_closed_or_unknown", result["reasons"])
+
+    def test_explicit_null_payout_gate_means_no_gate(self):
+        result = review_task({"id": TASK_ID}, detail(payoutGate=None), NOW)
+        self.assertEqual(result["decision"], "eligible_for_manual_review")
+
     def test_missing_payout_gate_is_unknown_and_public_submission_is_warned(self):
         row = detail(submissionVisibility="public", requesterSelfAwardCount=2)
         row.pop("payoutGate")
