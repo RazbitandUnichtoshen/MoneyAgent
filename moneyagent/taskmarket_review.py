@@ -56,9 +56,34 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
             "hook", "gatingTaskId", "deadline", "gatingPaid", "open",
             "maxDeadline", "gatingFailed", "relinked",
         }
+        hook = payout_gate.get("hook") if isinstance(payout_gate, dict) else None
+        gating_task_id = payout_gate.get("gatingTaskId") if isinstance(payout_gate, dict) else None
+        deadline = payout_gate.get("deadline") if isinstance(payout_gate, dict) else None
+        max_deadline = payout_gate.get("maxDeadline") if isinstance(payout_gate, dict) else None
+        valid_task_id = (
+            gating_task_id is None
+            or (isinstance(gating_task_id, str)
+                and len(gating_task_id) == 66
+                and gating_task_id.startswith("0x")
+                and all(char in "0123456789abcdefABCDEF" for char in gating_task_id[2:]))
+        )
+        valid_deadline = (
+            isinstance(deadline, int) and not isinstance(deadline, bool) and deadline > 0
+        )
+        valid_max_deadline = (
+            isinstance(max_deadline, int) and not isinstance(max_deadline, bool)
+            and max_deadline >= deadline if valid_deadline else False
+        )
         malformed_gate = (
             not isinstance(payout_gate, dict)
             or not gate_fields.issubset(payout_gate)
+            or not isinstance(hook, str)
+            or len(hook) != 42
+            or not hook.startswith("0x")
+            or any(char not in "0123456789abcdefABCDEF" for char in hook[2:])
+            or not valid_task_id
+            or not valid_deadline
+            or not valid_max_deadline
             or not isinstance(payout_gate.get("open"), bool)
             or not isinstance(payout_gate.get("gatingPaid"), bool)
             or not isinstance(payout_gate.get("gatingFailed"), bool)
