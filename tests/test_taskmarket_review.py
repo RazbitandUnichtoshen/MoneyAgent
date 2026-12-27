@@ -80,13 +80,34 @@ class TaskmarketReviewTests(unittest.TestCase):
 
     def test_payout_gate_requires_boolean_state_fields(self):
         gate = {
-            "hook": "example", "gatingTaskId": None, "deadline": None,
-            "gatingPaid": "false", "open": True, "maxDeadline": None,
+            "hook": "0x" + "1" * 40, "gatingTaskId": None, "deadline": 1798365600,
+            "gatingPaid": "false", "open": True, "maxDeadline": 1813917600,
             "gatingFailed": False, "relinked": False,
         }
         result = review_task({"id": TASK_ID}, detail(payoutGate=gate), NOW)
         self.assertEqual(result["decision"], "reject")
         self.assertIn("payout_gate_closed_or_unknown", result["reasons"])
+
+
+    def test_payout_gate_rejects_invalid_hook_and_deadline_types(self):
+        base = {
+            "hook": "0x" + "1" * 40, "gatingTaskId": None,
+            "deadline": 1798365600, "maxDeadline": 1813917600,
+            "gatingPaid": False, "gatingFailed": False,
+            "relinked": False, "open": True,
+        }
+        for changes in (
+            {"hook": "not-an-address"},
+            {"deadline": "1798365600"},
+            {"deadline": True},
+            {"maxDeadline": 1790000000},
+            {"gatingTaskId": "0x1234"},
+        ):
+            with self.subTest(changes=changes):
+                gate = {**base, **changes}
+                result = review_task({"id": TASK_ID}, detail(payoutGate=gate), NOW)
+                self.assertEqual(result["decision"], "reject")
+                self.assertIn("payout_gate_closed_or_unknown", result["reasons"])
 
     def test_missing_payout_gate_is_unknown_and_public_submission_is_warned(self):
         row = detail(submissionVisibility="public", requesterSelfAwardCount=2)
