@@ -31,3 +31,16 @@ Official source: https://www.upwork.com/developer/documentation/graphql/api/docs
 ## Decision
 
 Do not add either platform as an automatically polled adapter yet. Bounty has attractive documented fee/payout terms but requires a write-based setup before its API listing endpoint is usable. Upwork API access is gated by account history and approval. Continue prioritizing genuinely public GET/RSS sources that can be inspected without credentials or account mutation; retain manual verification of every task's current status and payout conditions.
+
+## GitHub public issues — technically readable, not yet a verified paid-work source
+
+The GitHub REST API permits unauthenticated requests for public data, with a primary limit of 60 requests per hour per originating IP. Search endpoints have separate, more restrictive limits, so a broad issue-search poller would need its own conservative pacing and explicit handling of 403/429 responses. GitHub recommends fixed, infrequent polling and honoring rate-limit headers.
+
+The Issues API returns both issues and pull requests; entries with a `pull_request` field must not be mistaken for standalone work requests. An open issue, a `bounty` label, or a dollar amount mentioned in issue text does **not** establish that a requester has funded a reward, that the reward is still available, or that a contributor can receive payment. Those facts would need repository-specific evidence and a current human check.
+
+Decision: GitHub is a technically viable anonymous discovery surface, but not a verified source of real paid tasks by itself. Do not rank ordinary issues as paid opportunities or infer payment from labels/text. A future adapter should only emit low-confidence leads when explicit reward evidence and a current open state are both present, preserve the original issue URL, exclude pull requests, and mark funding/payout terms unknown unless independently documented. No adapter is enabled in this change.
+
+Official documentation checked 2026-12-28:
+- REST API rate limits: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+- Issues API (including issue/PR distinction): https://docs.github.com/en/rest/issues/issues
+- REST API best practices (polling and rate-limit handling): https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
