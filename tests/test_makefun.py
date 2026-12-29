@@ -1,0 +1,78 @@
+import json
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+from moneyagent.makefun import MakeFunClient, normalize_competition, render_report
+
+NOW = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+
+def sample(**changes):
+    item = {
+        "id": "competition-1", "slug": "python-automation-1", "title": "Python automation challenge",
+        "status": "open", "visibility": "public", "demo": False, "resultsOut": False,
+        "deadline": "2027-01-10T00:00:00Z", "publishedAt": "2026-12-28T10:00:00Z",
+        "potUsd": "250.00", "paidPlaces": 5, "entryFeesUsd": "0.00",
+        "category": "Code", "skills": ["Python"], "description": "Build automation.",
+        "escrowLifecycle": {"state": "open", "settled": False, "rewardOwed": True},
+        "escrowLock": {"amount_base_units": "250000000", "held_base_units": "250000000"},
+        "sponsor": {"name": "Example"},
+    }
+    item.update(changes)
+    return item
+
+class Headers:
+    def get_content_type(self): return "application/json"
+class Response:
+    def __init__(self, payload): self.body, self.headers = json.dumps(payload).encode(), Headers()
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
+    def geturl(self): return "https://make.fun/api/competitions?status=open"
+    def read(self, size=-1): return self.body[:size]
+class Opener:
+    def __init__(self, payload): self.payload, self.request, self.timeout = payload, None, None
+    def open(self, request, timeout):
+        self.request, self.timeout = request, timeout
+        return Response(self.payload)
+
+class MakeFunTests(unittest.TestCase):
+    def test_requires_future_public_funded_open_competition(self):
+        row = normalize_competition(sample(), now=NOW)
+        self.assertEqual(row["pot_usd"], "250.00")
+        self.assertEqual(row["url"], "https://make.fun/bounty/python-automation-1")
+        self.assertEqual(row["held_base_units"], "250000000")
+
+    def test_rejects_stale_results_demo_and_unfunded_escrow(self):
+        cases = [
+            ({"deadline": "2026-12-28T00:00:00Z"}, "deadline_expired"),
+            ({"resultsOut": True}, "results_already_published"),
+            ({"demo": True}, "demo_competition"),
+            ({"escrowLock": {"amount_base_units": "100", "held_base_units": "0"}}, "escrow_funding_unverified"),
+            ({"escrowLifecycle": {"state": "closed"}}, "escrow_not_open"),
+        ]
+        for changes, reason in cases:
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                normalize_competition(sample(**changes), now=NOW)
+
+    def test_search_is_bounded_anonymous_get_and_reports_rejections(self):
+        opener = Opener({"items": [sample(), sample(), sample(deadline="2026-01-01T00:00:00Z")]})
+        with patch("moneyagent.makefun._validate_public_url", side_effect=lambda url: url):
+            client = MakeFunClient(opener=opener, clock=lambda: NOW)
+            rows = client.search(99)
+        query = parse_qs(urlparse(opener.request.full_url).query)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(client.rejected), 1)
+        self.assertEqual(query["status"], ["open"])
+        self.assertEqual(query["demo"], ["exclude"])
+        self.assertEqual(query["limit"], ["30"])
+        self.assertEqual(opener.request.get_method(), "GET")
+        self.assertLessEqual(opener.timeout, 30)
+
+    def test_report_explains_competition_risk_and_read_only_boundary(self):
+        report = render_report([normalize_competition(sample(), now=NOW)], [{"title": "Old", "reason": "deadline_expired"}])
+        self.assertIn("не гарантированная оплата", report)
+        self.assertIn("deadline_expired", report)
+        self.assertIn("кошелёк не создавался", report)
+
+if __name__ == "__main__":
+    unittest.main()
