@@ -60,3 +60,19 @@ Official documentation checked 2026-12-29:
 - Bounties API overview: https://docs.whop.com/api-reference/bounties/bounty
 - GET List Bounties (authentication and scopes): https://docs.whop.com/api-reference/bounties/list-bounties
 - Earnings Terms: https://whop.com/earnings-terms/
+
+
+## make.fun — найден публичный GET board с escrow metadata (2026-12-29)
+
+Официальный API README указывает, что `GET /api/competitions?status=open` доступен без API key. Публичная OpenAPI 3.1 спецификация разрешает anonymous security для board и single-competition GET. Board содержит status, visibility, deadline, demo/results flags, prize pool, paid places и escrow metadata.
+
+Проверка публичного endpoint 2026-12-29 показала важный нюанс: API может вернуть записи со статусом `open`, у которых deadline уже в прошлом или результаты уже опубликованы. Поэтому MoneyAgent не доверяет одному status=open. Новый read-only адаптер дополнительно требует будущий timezone-aware deadline, visibility=public, demo=false, resultsOut=false, escrowLifecycle.state=open, settled не true, rewardOwed не false, положительные held_base_units/amount_base_units (held не больше total), положительный potUsd и известное число paidPlaces. Неподходящие записи остаются в отчёте с причинами отсева.
+
+Это реальный funded competition board, но не обычная биржа заказов: оплата зависит от занятого призового места и правил конкурса. Средняя ставка за час, вероятность выигрыша, сроки фактического payout, индивидуальная доступность и потенциальные сетевые расходы остаются неизвестными. В API README описано, что вход/claim включают подпись и wallet; MoneyAgent не выполняет эти операции. Взнос участника показывается как поле API, но не трактуется как гарантированно нулевой, если источник его не указал.
+
+Официальные источники, проверенные 2026-12-29:
+- API README и публичный no-key GET пример: https://github.com/makedotfun/makefun-api-docs (строки о board, auth и rate limits).
+- OpenAPI 3.1: https://github.com/makedotfun/makefun-api-docs/blob/main/openapi/openapi.public.json (GET /api/competitions и GET /api/competitions/{slug}).
+- Живая выдача, просмотренная 2026-12-29: https://make.fun/api/competitions?status=open.
+
+Решение: добавлен ограниченный анонимный GET адаптер и CLI `makefun`; никакого участия или wallet setup. Выдача не считается источником гарантированного заработка, пока конкретный конкурс не прошёл текущую проверку и ручную оценку.
