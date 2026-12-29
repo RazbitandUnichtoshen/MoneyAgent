@@ -52,7 +52,7 @@ def normalize_competition(item, now=None):
     lifecycle = item.get("escrowLifecycle")
     if not isinstance(lifecycle, dict) or str(lifecycle.get("state") or "").lower() != "open":
         raise ValueError("escrow_not_open")
-    if lifecycle.get("settled") is True or lifecycle.get("rewardOwed") is False:
+    if lifecycle.get("settled") is True:
         raise ValueError("escrow_not_payable")
     lock = item.get("escrowLock")
     if not isinstance(lock, dict):
