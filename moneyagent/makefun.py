@@ -58,7 +58,7 @@ def normalize_competition(item, now=None):
     if not isinstance(lock, dict):
         raise ValueError("escrow_lock_missing")
     held, total = _positive(lock.get("held_base_units")), _positive(lock.get("amount_base_units"))
-    if held is None or total is None or held > total:
+    if held is None or total is None:
         raise ValueError("escrow_funding_unverified")
     pot = _positive(item.get("potUsd"))
     if pot is None:
