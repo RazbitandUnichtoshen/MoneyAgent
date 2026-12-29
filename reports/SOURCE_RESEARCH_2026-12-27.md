@@ -44,3 +44,19 @@ Official documentation checked 2026-12-28:
 - REST API rate limits: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 - Issues API (including issue/PR distinction): https://docs.github.com/en/rest/issues/issues
 - REST API best practices (polling and rate-limit handling): https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
+
+
+## Whop Bounties — paid tasks exist, but API discovery is authenticated
+
+The current official Bounties API describes bounties as paid tasks whose reward is held in escrow when published; workers submit proof and accepted submissions are paid until winner slots fill. The list endpoint supports lifecycle filters including `open`, country filtering, pagination, and fields such as `net_reward_amount`, `gross_reward_amount`, `spots_remaining`, and `allowed_country_codes`. This is useful metadata for a future quality/freshness evaluator.
+
+However, the official GET List Bounties reference explicitly requires an Authorization bearer credential (account API key, account access token, or user OAuth token) and the `bounty:basic:read` scope. It lists bounties visible to that credential, not an anonymous public feed. Therefore Whop cannot currently be added as a no-account, read-only discovery adapter. Do not attempt token creation, account setup, or credentialed access under the present permissions.
+
+The official Earnings Terms say participants must be at least 18 and have a Whop account in good standing; payment follows seller approval of satisfactory proof. The reviewed public material does not establish a guaranteed review duration, a universal net payout for every bounty, or the user's applicable withdrawal/conversion costs. Treat those as unknown and evaluate the per-bounty net reward and remaining winner slots only if a permitted public listing source becomes available.
+
+Decision: record Whop as a researched paid-work marketplace, **not enabled**. Reconsider only if Whop documents an anonymous public listing endpoint or the owner separately authorizes credentialed read-only access. No account or credential action was taken.
+
+Official documentation checked 2026-12-29:
+- Bounties API overview: https://docs.whop.com/api-reference/bounties/bounty
+- GET List Bounties (authentication and scopes): https://docs.whop.com/api-reference/bounties/list-bounties
+- Earnings Terms: https://whop.com/earnings-terms/
