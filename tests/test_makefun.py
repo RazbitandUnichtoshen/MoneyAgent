@@ -42,6 +42,10 @@ class MakeFunTests(unittest.TestCase):
         self.assertEqual(row["url"], "https://make.fun/bounty/python-automation-1")
         self.assertEqual(row["held_base_units"], "250000000")
 
+    def test_escrow_may_grow_above_initial_lock_from_entry_fees(self):
+        item = sample(escrowLock={"amount_base_units": "5000000", "held_base_units": "6500000"})
+        self.assertEqual(normalize_competition(item, now=NOW)["held_base_units"], "6500000")
+
     def test_reward_owed_false_does_not_override_open_funded_escrow(self):
         item = sample(escrowLifecycle={"state": "open", "settled": False, "rewardOwed": False})
         self.assertEqual(normalize_competition(item, now=NOW)["escrow_state"], "open")
