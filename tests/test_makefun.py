@@ -42,6 +42,10 @@ class MakeFunTests(unittest.TestCase):
         self.assertEqual(row["url"], "https://make.fun/bounty/python-automation-1")
         self.assertEqual(row["held_base_units"], "250000000")
 
+    def test_reward_owed_false_does_not_override_open_funded_escrow(self):
+        item = sample(escrowLifecycle={"state": "open", "settled": False, "rewardOwed": False})
+        self.assertEqual(normalize_competition(item, now=NOW)["escrow_state"], "open")
+
     def test_rejects_stale_results_demo_and_unfunded_escrow(self):
         cases = [
             ({"deadline": "2026-12-28T00:00:00Z"}, "deadline_expired"),
