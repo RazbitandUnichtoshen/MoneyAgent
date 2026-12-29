@@ -12,7 +12,7 @@ def sample(**changes):
         "id": "competition-1", "slug": "python-automation-1", "title": "Python automation challenge",
         "status": "open", "visibility": "public", "demo": False, "resultsOut": False,
         "deadline": "2027-01-10T00:00:00Z", "publishedAt": "2026-12-28T10:00:00Z",
-        "potUsd": "250.00", "paidPlaces": 5, "entryFeesUsd": "0.00",
+        "potUsd": "250.00", "paidPlaces": 5, "entryFeeUsd": "0.00", "entryFeesUsd": "0.00",
         "category": "Code", "skills": ["Python"], "description": "Build automation.",
         "escrowLifecycle": {"state": "open", "settled": False, "rewardOwed": True},
         "escrowLock": {"amount_base_units": "250000000", "held_base_units": "250000000"},
@@ -37,6 +37,9 @@ class Opener:
 
 class MakeFunTests(unittest.TestCase):
     def test_requires_future_public_funded_open_competition(self):
+        row = normalize_competition(sample(entryFeeUsd="1.00", entryFeesUsd="1.50"), now=NOW)
+        self.assertEqual(row["entry_fee_usd"], "1.00")
+        self.assertEqual(row["entry_fees_total_usd"], "1.50")
         row = normalize_competition(sample(), now=NOW)
         self.assertEqual(row["pot_usd"], "250.00")
         self.assertEqual(row["url"], "https://make.fun/bounty/python-automation-1")
