@@ -9,6 +9,7 @@ from moneyagent.store import Store
 from moneyagent.workbench import build_workbench, render_workbench
 from moneyagent.freehire import FreeHireClient, render_report as render_freehire_report
 from moneyagent.taskmarket import TaskmarketClient, render_report as render_taskmarket_report
+from moneyagent.makefun import MakeFunClient, render_report as render_makefun_report
 from moneyagent.taskmarket_review import review_task, render_review_report as render_taskmarket_review_report
 from moneyagent.funnel import STAGES, LABELS, sync_leads, update_stage, list_funnel, funnel_history
 from moneyagent.funnel_analytics import build_funnel_analytics, render_funnel_analytics
@@ -90,6 +91,8 @@ def main() -> None:
     market = sub.add_parser("taskmarket", help="read open public Taskmarket bounty tasks only")
     market.add_argument("--limit", type=int, default=20, help="maximum number of results (1–30)")
     sub.add_parser("taskmarket-history", help="show recent read-only Taskmarket run history")
+    makefun = sub.add_parser("makefun", help="read public funded make.fun competitions only")
+    makefun.add_argument("--limit", type=int, default=20, help="maximum number of results (1–30)")
     sub.add_parser("doctor", help="check Python, Ollama, model and database")
     exp = sub.add_parser("experiment", help="track an earning experiment")
     exp_sub = exp.add_subparsers(dest="experiment_command", required=True)
@@ -356,6 +359,22 @@ def main() -> None:
             print(f"- {job['title']} | {job['company']} | {', '.join(job['employment_type'])}")
             print(f"  {job['url']}")
         print(f"Полный отчёт: {report_path}")
+    elif args.command == "makefun":
+        client = MakeFunClient(timeout=cfg.timeout)
+        try:
+            rows = client.search(limit=args.limit)
+        except (RuntimeError, ValueError) as exc:
+            print(f"Не удалось получить публичный board make.fun: {exc}")
+            raise SystemExit(1)
+        report_dir = ROOT / "reports"
+        report_dir.mkdir(exist_ok=True)
+        report_path = report_dir / "MAKEFUN_COMPETITIONS.md"
+        report_path.write_text(render_makefun_report(rows, client.rejected), encoding="utf-8")
+        print(f"make.fun: найдено актуальных профинансированных конкурсов {len(rows)}; отсеяно {len(client.rejected)}.")
+        for row in rows[:10]:
+            print(f"- {row['title']} | пул {row['pot_usd']} USD | мест {row['paid_places']} | дедлайн {row['deadline']}")
+            print(f"  {row['url']}")
+        print(f"Отчёт: {report_path}; только анонимные GET, без аккаунта, кошелька и участия.")
     elif args.command == "taskmarket":
         started_at = store.now()
         client = TaskmarketClient(timeout=cfg.timeout)
