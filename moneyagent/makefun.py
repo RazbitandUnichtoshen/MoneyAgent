@@ -75,7 +75,8 @@ def normalize_competition(item, now=None):
         "category": str(item.get("category") or "unknown")[:60],
         "skills": [str(x)[:60] for x in item.get("skills", [])[:20]] if isinstance(item.get("skills"), list) else [],
         "pot_usd": str(pot), "paid_places": places,
-        "entry_fee_usd": str(item.get("entryFeesUsd") or "unknown")[:40],
+        "entry_fee_usd": str(item.get("entryFeeUsd") if item.get("entryFeeUsd") is not None else "unknown")[:40],
+        "entry_fees_total_usd": str(item.get("entryFeesUsd") if item.get("entryFeesUsd") is not None else "unknown")[:40],
         "held_base_units": str(held), "total_base_units": str(total),
         "escrow_state": str(lifecycle.get("state")),
         "sponsor": str(sponsor.get("name") or "unknown")[:120] if isinstance(sponsor, dict) else "unknown",
@@ -149,7 +150,7 @@ def render_report(rows, rejected=None):
         lines.extend([
             f"## {i}. {row['title']}", "",
             f"- Призовой пул: {row['pot_usd']} USD | оплачиваемых мест: {row['paid_places']}",
-            f"- Взнос участника: {row['entry_fee_usd']} USD (по API; перепроверь правила)",
+            f"- Взнос за вход: {row['entry_fee_usd']} USD | сумма собранных взносов: {row['entry_fees_total_usd']} USD",
             f"- Дедлайн: {row['deadline']} | опубликовано: {row['published_at'] or 'неизвестно'}",
             f"- Escrow: {row['escrow_state']} | удерживается base units: {row['held_base_units']}",
             f"- Категория: {row['category']} | навыки: {', '.join(row['skills']) or 'не указаны'}",
