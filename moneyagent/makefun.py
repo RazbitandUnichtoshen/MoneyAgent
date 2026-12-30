@@ -58,7 +58,7 @@ def normalize_competition(item, now=None):
     if not isinstance(lock, dict):
         raise ValueError("escrow_lock_missing")
     held, total = _positive(lock.get("held_base_units")), _positive(lock.get("amount_base_units"))
-    if held is None or total is None:
+    if held is None or total is None or held > total:
         raise ValueError("escrow_funding_unverified")
     pot = _positive(item.get("potUsd"))
     if pot is None:
@@ -140,7 +140,7 @@ def render_report(rows, rejected=None):
         "# make.fun — публичные финансируемые coding competitions", "",
         "Источник: https://make.fun/api/competitions?status=open",
         "Анонимный GET без ключа; OpenAPI: https://github.com/makedotfun/makefun-api-docs.",
-        "Допуск требует public + open, будущий deadline, не demo, неопубликованные результаты, открытый escrow и положительный held_base_units.",
+        "Допуск требует public + open, будущий deadline, не demo, неопубликованные результаты, открытый escrow и положительный held_base_units, не превышающий amount_base_units.",
         "Призовой пул в USD; escrow base units приводятся отдельно. Это конкурс с призовыми местами, а не гарантированная оплата за выполнение.",
         "Вход и получение выигрыша требуют действий участника и кошелька; MoneyAgent ничего такого не выполняет.", ""
     ]
@@ -152,7 +152,7 @@ def render_report(rows, rejected=None):
             f"- Призовой пул: {row['pot_usd']} USD | оплачиваемых мест: {row['paid_places']}",
             f"- Взнос за вход: {row['entry_fee_usd']} USD | сумма собранных взносов: {row['entry_fees_total_usd']} USD",
             f"- Дедлайн: {row['deadline']} | опубликовано: {row['published_at'] or 'неизвестно'}",
-            f"- Escrow: {row['escrow_state']} | удерживается base units: {row['held_base_units']}",
+            f"- Escrow: {row['escrow_state']} | удерживается base units: {row['held_base_units']} / {row['total_base_units']}",
             f"- Категория: {row['category']} | навыки: {', '.join(row['skills']) or 'не указаны'}",
             f"- Спонсор: {row['sponsor']} | {row['url']}", "",
             row["description"][:2000] or "Описание отсутствует.", ""
