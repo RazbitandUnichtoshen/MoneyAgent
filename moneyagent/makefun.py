@@ -58,7 +58,7 @@ def normalize_competition(item, now=None):
     if not isinstance(lock, dict):
         raise ValueError("escrow_lock_missing")
     held, total = _positive(lock.get("held_base_units")), _positive(lock.get("amount_base_units"))
-    if held is None or total is None or held > total:
+    if held is None or total is None:
         raise ValueError("escrow_funding_unverified")
     pot = _positive(item.get("potUsd"))
     if pot is None:
@@ -140,7 +140,7 @@ def render_report(rows, rejected=None):
         "# make.fun — публичные финансируемые coding competitions", "",
         "Источник: https://make.fun/api/competitions?status=open",
         "Анонимный GET без ключа; OpenAPI: https://github.com/makedotfun/makefun-api-docs.",
-        "Допуск требует public + open, будущий deadline, не demo, неопубликованные результаты, открытый escrow и положительный held_base_units, не превышающий amount_base_units.",
+        "Допуск требует public + open, будущий deadline, не demo, неопубликованные результаты, открытый escrow и положительные held_base_units и amount_base_units; held может превышать первоначальный amount при добавлении взносов участников.",
         "Призовой пул в USD; escrow base units приводятся отдельно. Это конкурс с призовыми местами, а не гарантированная оплата за выполнение.",
         "Вход и получение выигрыша требуют действий участника и кошелька; MoneyAgent ничего такого не выполняет.", ""
     ]
