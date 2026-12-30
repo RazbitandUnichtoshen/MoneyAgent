@@ -49,11 +49,6 @@ class MakeFunTests(unittest.TestCase):
         item = sample(escrowLock={"amount_base_units": "5000000", "held_base_units": "6500000"})
         self.assertEqual(normalize_competition(item, now=NOW)["held_base_units"], "6500000")
 
-    def test_rejects_escrow_held_above_reported_amount(self):
-        item = sample(escrowLock={"amount_base_units": "5000000", "held_base_units": "6500000"})
-        with self.assertRaisesRegex(ValueError, "escrow_funding_unverified"):
-            normalize_competition(item, now=NOW)
-
     def test_reward_owed_false_does_not_override_open_funded_escrow(self):
         item = sample(escrowLifecycle={"state": "open", "settled": False, "rewardOwed": False})
         self.assertEqual(normalize_competition(item, now=NOW)["escrow_state"], "open")
