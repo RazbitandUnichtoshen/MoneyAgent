@@ -121,7 +121,12 @@ class MakeFunClient:
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
         except HTTPError as exc:
             if exc.code == 429:
-                raise RuntimeError("make.fun rate limit; retry later") from exc
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                if retry_after and retry_after.isdigit():
+                    message = f"make.fun rate limit; retry after {int(retry_after)} seconds"
+                else:
+                    message = "make.fun rate limit; Retry-After unavailable, retry later"
+                raise RuntimeError(message) from exc
             raise RuntimeError(f"make.fun HTTP {exc.code}") from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise RuntimeError(f"make.fun unavailable: {type(exc).__name__}") from exc
