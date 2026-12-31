@@ -45,6 +45,23 @@ class MakeFunTests(unittest.TestCase):
         self.assertEqual(row["url"], "https://make.fun/bounty/python-automation-1")
         self.assertEqual(row["held_base_units"], "250000000")
 
+    def test_classifies_zero_entry_fee_as_free(self):
+        row = normalize_competition(sample(entryFeeUsd="0.00"), now=NOW)
+        self.assertEqual(row["entry_fee_status"], "free")
+        self.assertEqual(row["entry_fee_usd"], "0.00")
+
+    def test_classifies_positive_entry_fee_as_paid(self):
+        row = normalize_competition(sample(entryFeeUsd="1.25"), now=NOW)
+        self.assertEqual(row["entry_fee_status"], "paid")
+        self.assertEqual(row["entry_fee_usd"], "1.25")
+
+    def test_unknown_or_invalid_entry_fee_is_not_assumed_free(self):
+        for value in (None, "not-a-number", "-1", "NaN", "Infinity", True):
+            with self.subTest(value=value):
+                row = normalize_competition(sample(entryFeeUsd=value), now=NOW)
+                self.assertEqual(row["entry_fee_status"], "unknown")
+                self.assertEqual(row["entry_fee_usd"], "unknown")
+
     def test_escrow_may_grow_above_initial_lock_from_entry_fees(self):
         item = sample(escrowLock={"amount_base_units": "5000000", "held_base_units": "6500000"})
         self.assertEqual(normalize_competition(item, now=NOW)["held_base_units"], "6500000")
