@@ -22,6 +22,19 @@ def _positive(value):
     return amount if amount.is_finite() and amount > 0 else None
 
 
+def _entry_fee(value):
+    """Return a conservative per-entrant fee classification without guessing."""
+    if value is None or isinstance(value, bool):
+        return "unknown", None
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return "unknown", None
+    if not amount.is_finite() or amount < 0:
+        return "unknown", None
+    return ("free" if amount == 0 else "paid"), str(amount)
+
+
 def normalize_competition(item, now=None):
     if not isinstance(item, dict):
         raise ValueError("invalid_record")
@@ -67,6 +80,7 @@ def normalize_competition(item, now=None):
     if not isinstance(places, int) or isinstance(places, bool) or places < 1:
         raise ValueError("paid_places_unknown")
     sponsor = item.get("sponsor")
+    entry_fee_status, entry_fee_amount = _entry_fee(item.get("entryFeeUsd"))
     return {
         "id": str(item.get("id") or slug)[:120], "slug": slug,
         "title": title.strip()[:300], "url": BOARD_URL.format(slug=slug),
@@ -75,7 +89,8 @@ def normalize_competition(item, now=None):
         "category": str(item.get("category") or "unknown")[:60],
         "skills": [str(x)[:60] for x in item.get("skills", [])[:20]] if isinstance(item.get("skills"), list) else [],
         "pot_usd": str(pot), "paid_places": places,
-        "entry_fee_usd": str(item.get("entryFeeUsd") if item.get("entryFeeUsd") is not None else "unknown")[:40],
+        "entry_fee_usd": entry_fee_amount or "unknown",
+        "entry_fee_status": entry_fee_status,
         "entry_fees_total_usd": str(item.get("entryFeesUsd") if item.get("entryFeesUsd") is not None else "unknown")[:40],
         "held_base_units": str(held), "total_base_units": str(total),
         "escrow_state": str(lifecycle.get("state")),
