@@ -3,6 +3,8 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
+from urllib.error import HTTPError
+from email.message import Message
 from moneyagent.makefun import MakeFunClient, normalize_competition, render_report
 
 NOW = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
@@ -95,6 +97,19 @@ class MakeFunTests(unittest.TestCase):
         self.assertEqual(query["limit"], ["30"])
         self.assertEqual(opener.request.get_method(), "GET")
         self.assertLessEqual(opener.timeout, 30)
+
+    def test_rate_limit_error_preserves_retry_after_without_retrying(self):
+        headers = Message()
+        headers["Retry-After"] = "37"
+
+        class LimitedOpener:
+            def open(self, request, timeout):
+                raise HTTPError(request.full_url, 429, "Too Many Requests", headers, None)
+
+        with patch("moneyagent.makefun._validate_public_url", side_effect=lambda url: url):
+            client = MakeFunClient(opener=LimitedOpener(), clock=lambda: NOW)
+            with self.assertRaisesRegex(RuntimeError, "retry after 37 seconds"):
+                client.search()
 
     def test_report_explains_competition_risk_and_read_only_boundary(self):
         report = render_report([normalize_competition(sample(), now=NOW)], [{"title": "Old", "reason": "deadline_expired"}])
