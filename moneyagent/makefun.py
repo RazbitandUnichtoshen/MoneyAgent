@@ -165,7 +165,7 @@ def render_report(rows, rejected=None):
         lines.extend([
             f"## {i}. {row['title']}", "",
             f"- Призовой пул: {row['pot_usd']} USD | оплачиваемых мест: {row['paid_places']}",
-            f"- Взнос за вход: {row['entry_fee_usd']} USD | сумма собранных взносов: {row['entry_fees_total_usd']} USD",
+            f"- Взнос за вход: {row['entry_fee_usd']} USD ({row['entry_fee_status']}) | сумма собранных взносов: {row['entry_fees_total_usd']} USD",
             f"- Дедлайн: {row['deadline']} | опубликовано: {row['published_at'] or 'неизвестно'}",
             f"- Escrow: {row['escrow_state']} | удерживается base units: {row['held_base_units']} / {row['total_base_units']}",
             f"- Категория: {row['category']} | навыки: {', '.join(row['skills']) or 'не указаны'}",
