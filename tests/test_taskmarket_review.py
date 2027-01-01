@@ -29,6 +29,15 @@ class TaskmarketReviewTests(unittest.TestCase):
         result = review_task({"id": TASK_ID}, detail(phase="awaiting_settlement"), NOW)
         self.assertIn("phase_not_active_or_unknown", result["reasons"])
 
+    def test_rejects_deadline_without_timezone_instead_of_crashing(self):
+        result = review_task(
+            {"id": TASK_ID},
+            detail(expiryTime="2026-12-27T10:00:00"),
+            NOW,
+        )
+        self.assertEqual(result["decision"], "reject")
+        self.assertIn("deadline_timezone_missing", result["reasons"])
+
     def test_rejects_closed_submission_window_even_if_status_open(self):
         result = review_task({"id": TASK_ID}, detail(submissionWindowOpen=False), NOW)
         self.assertIn("submission_window_not_open_or_unknown", result["reasons"])
