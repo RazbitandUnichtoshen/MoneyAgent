@@ -13,7 +13,7 @@ TASK_URL = "https://taskmarket.dev/tasks/{task_id}"
 MAX_RESPONSE_BYTES = 1_500_000
 
 
-def normalize_task(item):
+def normalize_task(item, now=None):
     if not isinstance(item, dict):
         raise ValueError("Invalid task")
     task_id = item.get("id")
@@ -41,8 +41,33 @@ def normalize_task(item):
         fee = None
     tags = item.get("tags")
     expiry = item.get("expiryTime")
-    if isinstance(expiry, (int, float)):
-        expiry = datetime.fromtimestamp(expiry, timezone.utc).isoformat()
+    expiry_status = "unknown"
+    if isinstance(expiry, (int, float)) and not isinstance(expiry, bool):
+        try:
+            expiry_dt = datetime.fromtimestamp(expiry, timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            expiry_dt = None
+    elif isinstance(expiry, str) and expiry.strip():
+        try:
+            expiry_dt = datetime.fromisoformat(expiry.strip().replace("Z", "+00:00"))
+            if expiry_dt.tzinfo is None:
+                expiry_dt = None
+            else:
+                expiry_dt = expiry_dt.astimezone(timezone.utc)
+        except ValueError:
+            expiry_dt = None
+    else:
+        expiry_dt = None
+    if expiry_dt is not None:
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise ValueError("Current time must be timezone-aware")
+        if expiry_dt <= current.astimezone(timezone.utc):
+            raise ValueError("Task has expired")
+        expiry = expiry_dt.isoformat()
+        expiry_status = "future"
+    else:
+        expiry = None
     chain_id = item.get("chainId")
     currency = "USDC" if chain_id == 8453 else "OUSD" if chain_id == 4217 else "неизвестна"
     return {
@@ -53,6 +78,7 @@ def normalize_task(item):
         "platform_fee_bps": fee, "currency": currency,
         "chain": str(chain_id) if chain_id is not None else "неизвестна",
         "expiry": str(expiry) if expiry is not None else "неизвестен",
+        "expiry_status": expiry_status,
         "submission_count": item.get("submissionCount") if isinstance(item.get("submissionCount"), int) else None,
         "visibility": str(item.get("submissionVisibility") or "unknown"),
         "tags": [str(tag)[:60] for tag in tags[:20]] if isinstance(tags, list) else [],
@@ -149,7 +175,7 @@ def render_report(tasks):
             f"- Режим: {task['mode']} | награда: {task['reward'] or 'неизвестна'} {task['currency']}",
             f"- Чистая награда API: {task['net_reward'] or 'неизвестна'}",
             f"- Комиссия: {str(task['platform_fee_bps']) + ' bps' if task['platform_fee_bps'] is not None else 'неизвестна'}",
-            f"- Дедлайн: {task['expiry']} | отправок: {task['submission_count'] if task['submission_count'] is not None else 'неизвестно'}",
+            f"- Дедлайн: {task['expiry']} ({task.get('expiry_status', 'unknown')}) | отправок: {task['submission_count'] if task['submission_count'] is not None else 'неизвестно'}",
             f"- Видимость работ: {task['visibility']} | теги: {', '.join(task['tags']) or 'не указаны'}",
             f"- Карточка: {task['url']}", "", task['description'][:2500] or "Описание не предоставлено.", ""])
     lines.extend(["---", "MoneyAgent не создавал кошелёк, не подписывал транзакции, не платил, не регистрировался, не брал задачи и не отправлял работы.",
