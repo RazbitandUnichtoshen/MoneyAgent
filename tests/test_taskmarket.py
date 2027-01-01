@@ -78,6 +78,25 @@ class TaskmarketTests(unittest.TestCase):
             rows = TaskmarketClient(opener=opener).search()
         self.assertEqual(len(rows), 1)
 
+
+    def test_expired_task_is_rejected_with_injected_clock(self):
+        now = datetime(2027, 1, 1, 8, tzinfo=timezone.utc)
+        with self.assertRaisesRegex(ValueError, "Task has expired"):
+            normalize_task(sample(expiryTime="2026-12-31T23:59:59Z"), now=now)
+
+    def test_future_expiry_is_normalized_and_unknown_stays_unknown(self):
+        now = datetime(2027, 1, 1, 8, tzinfo=timezone.utc)
+        future = normalize_task(sample(expiryTime="2027-01-02T00:00:00Z"), now=now)
+        self.assertEqual(future["expiry_status"], "future")
+        self.assertEqual(future["expiry"], "2027-01-02T00:00:00+00:00")
+        unknown = normalize_task(sample(), now=now)
+        self.assertEqual(unknown["expiry_status"], "unknown")
+        self.assertEqual(unknown["expiry"], "неизвестен")
+
+    def test_naive_expiry_is_unknown_not_assumed_utc(self):
+        row = normalize_task(sample(expiryTime="2027-01-02T00:00:00"), now=datetime(2027, 1, 1, tzinfo=timezone.utc))
+        self.assertEqual(row["expiry_status"], "unknown")
+
     def test_report_does_not_invent_net_reward(self):
         report = render_report([normalize_task(sample(netReward=None))])
         self.assertIn("Чистая награда API: неизвестна", report)
