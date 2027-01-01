@@ -99,10 +99,10 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
         try:
             expiry_dt = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
             if expiry_dt.tzinfo is None:
-                expiry_dt = expiry_dt.replace(tzinfo=timezone.utc)
-            if expiry_dt <= now:
+                reasons.append("deadline_timezone_missing")
+            elif expiry_dt <= now:
                 reasons.append("deadline_passed")
-        except ValueError:
+        except (ValueError, TypeError, OverflowError):
             reasons.append("deadline_unparseable")
     else:
         reasons.append("deadline_unknown")
