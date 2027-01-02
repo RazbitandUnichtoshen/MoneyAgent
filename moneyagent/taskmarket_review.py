@@ -113,12 +113,9 @@ def review_task(listing: dict, detail: dict, now: datetime | None = None) -> dic
     if isinstance(fee_bps, bool) or not isinstance(fee_bps, int) or not 0 <= fee_bps <= 10000:
         fee_bps = None
     warnings = []
-    # netReward is authoritative; this only flags inconsistent metadata.
-    if reward is not None and net_reward is not None and fee_bps is not None:
-        expected_net = reward * Decimal(10000 - fee_bps) / Decimal(10000)
-        if abs(net_reward - expected_net) > Decimal("0.000001"):
-            warnings.append("reward_net_fee_fields_inconsistent")
-    elif reward is not None and net_reward is not None and net_reward > reward:
+    # netReward is a compatibility estimate, not a settled award.
+    # Do not reconstruct it from fee metadata: settlement terms may differ.
+    if reward is not None and net_reward is not None and net_reward > reward:
         warnings.append("net_reward_exceeds_gross_reward")
     submission_visibility = detail.get("submissionVisibility")
     if submission_visibility == "public":
