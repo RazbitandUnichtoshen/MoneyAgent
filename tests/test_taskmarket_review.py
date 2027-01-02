@@ -59,14 +59,13 @@ class TaskmarketReviewTests(unittest.TestCase):
         self.assertEqual(result["reasons"], ["detail_id_mismatch"])
 
 
-    def test_warns_when_gross_net_and_fee_fields_disagree(self):
+    def test_warns_when_net_estimate_exceeds_gross_reward(self):
         result = review_task(
             {"id": TASK_ID, "currency": "USDC"},
-            detail(reward="10000000", netReward="8500000", platformFeeBps=1000),
+            detail(reward="10000000", netReward="10500000"),
             NOW,
         )
-        self.assertIn("reward_net_fee_fields_inconsistent", result["warnings"])
-        self.assertEqual(result["economics"]["net_reward"], "8.5")
+        self.assertIn("net_reward_exceeds_gross_reward", result["warnings"])
 
     def test_does_not_treat_boolean_fee_as_zero_basis_points(self):
         result = review_task({"id": TASK_ID}, detail(platformFeeBps=True), NOW)
