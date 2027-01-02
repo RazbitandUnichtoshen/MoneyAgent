@@ -59,6 +59,19 @@ class TaskmarketReviewTests(unittest.TestCase):
         self.assertEqual(result["reasons"], ["detail_id_mismatch"])
 
 
+    def test_warns_when_gross_net_and_fee_fields_disagree(self):
+        result = review_task(
+            {"id": TASK_ID, "currency": "USDC"},
+            detail(reward="10000000", netReward="8500000", platformFeeBps=1000),
+            NOW,
+        )
+        self.assertIn("reward_net_fee_fields_inconsistent", result["warnings"])
+        self.assertEqual(result["economics"]["net_reward"], "8.5")
+
+    def test_does_not_treat_boolean_fee_as_zero_basis_points(self):
+        result = review_task({"id": TASK_ID}, detail(platformFeeBps=True), NOW)
+        self.assertIsNone(result["economics"]["platform_fee_bps"])
+
     def test_report_uses_real_line_breaks_and_lists_reasons(self):
         item = {"task": {"title": "Sample", "url": "https://taskmarket.dev/tasks/" + TASK_ID},
                 "review": {"decision": "reject", "reasons": ["deadline_passed"],
