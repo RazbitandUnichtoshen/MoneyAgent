@@ -68,6 +68,21 @@ def normalize_task(item, now=None):
         expiry_status = "future"
     else:
         expiry = None
+    payout_gate = item.get("payoutGate", "__missing__")
+    payout_gate_status = "unknown"
+    if payout_gate is None:
+        payout_gate_status = "none"
+    elif isinstance(payout_gate, dict):
+        gate_open = payout_gate.get("open")
+        gate_failed = payout_gate.get("gatingFailed")
+        gate_paid = payout_gate.get("gatingPaid")
+        if all(isinstance(value, bool) for value in (gate_open, gate_failed, gate_paid)):
+            if gate_open:
+                payout_gate_status = "open"
+            elif gate_failed:
+                payout_gate_status = "failed_waiting_deadline"
+            else:
+                payout_gate_status = "blocked"
     chain_id = item.get("chainId")
     currency = "USDC" if chain_id == 8453 else "OUSD" if chain_id == 4217 else "неизвестна"
     return {
@@ -79,6 +94,7 @@ def normalize_task(item, now=None):
         "chain": str(chain_id) if chain_id is not None else "неизвестна",
         "expiry": str(expiry) if expiry is not None else "неизвестен",
         "expiry_status": expiry_status,
+        "payout_gate_status": payout_gate_status,
         "submission_count": item.get("submissionCount") if isinstance(item.get("submissionCount"), int) else None,
         "visibility": str(item.get("submissionVisibility") or "unknown"),
         "tags": [str(tag)[:60] for tag in tags[:20]] if isinstance(tags, list) else [],
@@ -176,6 +192,7 @@ def render_report(tasks):
             f"- Чистая награда API: {task['net_reward'] or 'неизвестна'}",
             f"- Комиссия: {str(task['platform_fee_bps']) + ' bps' if task['platform_fee_bps'] is not None else 'неизвестна'}",
             f"- Дедлайн: {task['expiry']} ({task.get('expiry_status', 'unknown')}) | отправок: {task['submission_count'] if task['submission_count'] is not None else 'неизвестно'}",
+            f"- Payout gate: {task.get('payout_gate_status', 'unknown')} (gate может задержать выплату)",
             f"- Видимость работ: {task['visibility']} | теги: {', '.join(task['tags']) or 'не указаны'}",
             f"- Карточка: {task['url']}", "", task['description'][:2500] or "Описание не предоставлено.", ""])
     lines.extend(["---", "MoneyAgent не создавал кошелёк, не подписывал транзакции, не платил, не регистрировался, не брал задачи и не отправлял работы.",
