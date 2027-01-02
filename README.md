@@ -516,11 +516,6 @@ GitHub → Actions → Build MoneyAgent Windows App → последний ус�
 Официальные документы: [make.fun API README](https://github.com/makedotfun/makefun-api-docs) и [публичная OpenAPI 3.1 спецификация](https://github.com/makedotfun/makefun-api-docs/blob/main/openapi/openapi.public.json).
 
 
-### Проверка согласованности экономики Taskmarket
-
-При повторной проверке карточки MoneyAgent сопоставляет `reward`, `netReward` и `platformFeeBps`, если все три значения корректны. Несовпадение добавляется как предупреждение `reward_net_fee_fields_inconsistent`; значение `netReward` из API остаётся основным и не заменяется расчётной суммой. Допуск в один base unit (0.000001 платёжного токена) учитывает округление. Если комиссия или одна из сумм неизвестна, сверка не производится. Это проверка согласованности полей, а не оценка вероятности выигрыша или почасового дохода.
-
-
 ### Интерпретация выплат Taskmarket
 
 `netReward` документирован как совместимая оценка для отображения одного победителя, а не как подтверждённая фактическая выплата. После завершения каноническими являются строки `awards`. MoneyAgent не пересчитывает net из `platformFeeBps`: итоговые awards могут зависеть от evaluator fee и условий settlement. Если оценка `netReward` превышает gross `reward`, отчёт добавляет предупреждение `net_reward_exceeds_gross_reward`. Вероятность победы и почасовой доход остаются неизвестными.
