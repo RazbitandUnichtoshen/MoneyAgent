@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -96,6 +97,18 @@ class TaskmarketTests(unittest.TestCase):
     def test_naive_expiry_is_unknown_not_assumed_utc(self):
         row = normalize_task(sample(expiryTime="2027-01-02T00:00:00"), now=datetime(2027, 1, 1, tzinfo=timezone.utc))
         self.assertEqual(row["expiry_status"], "unknown")
+
+    def test_payout_gate_status_is_conservative(self):
+        self.assertEqual(normalize_task(sample(payoutGate=None))["payout_gate_status"], "none")
+        blocked = {"open": False, "gatingFailed": False, "gatingPaid": False}
+        self.assertEqual(normalize_task(sample(payoutGate=blocked))["payout_gate_status"], "blocked")
+        opened = {"open": True, "gatingFailed": False, "gatingPaid": True}
+        self.assertEqual(normalize_task(sample(payoutGate=opened))["payout_gate_status"], "open")
+        failed = {"open": False, "gatingFailed": True, "gatingPaid": False}
+        self.assertEqual(normalize_task(sample(payoutGate=failed))["payout_gate_status"], "failed_waiting_deadline")
+        malformed = {"open": "false", "gatingFailed": False, "gatingPaid": False}
+        self.assertEqual(normalize_task(sample(payoutGate=malformed))["payout_gate_status"], "unknown")
+        self.assertEqual(normalize_task(sample())["payout_gate_status"], "unknown")
 
     def test_report_does_not_invent_net_reward(self):
         report = render_report([normalize_task(sample(netReward=None))])
